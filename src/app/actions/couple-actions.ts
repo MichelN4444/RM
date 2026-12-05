@@ -33,6 +33,20 @@ async function resolveSiteUrl(): Promise<string> {
   return 'http://localhost:3000';
 }
 
+function translateSupabaseAuthError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('rate limit')) {
+    return 'Se alcanzó el límite gratuito de correos por hora de Supabase (2-3/hora). Usa la pestaña "Contraseña" o "Crear Cuenta" (desactivando Confirm Email en Supabase) para entrar al instante sin esperar correos.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Tu correo aún figura sin confirmar en Supabase. Desactiva "Confirm email" en Supabase → Auth → Email o confirma tu usuario en Supabase → Auth → Users.';
+  }
+  if (lower.includes('invalid login credentials')) {
+    return 'Correo o contraseña incorrectos.';
+  }
+  return rawMessage;
+}
+
 export async function signInWithMagicLinkAction(email: string) {
   if (!isSupabaseConfigured()) {
     return {
@@ -54,7 +68,7 @@ export async function signInWithMagicLinkAction(email: string) {
   });
 
   if (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: translateSupabaseAuthError(error.message) };
   }
 
   return {
@@ -92,9 +106,37 @@ export async function signInWithPasswordAction(
         },
       },
     });
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+      return { ok: false, error: translateSupabaseAuthError(error.message) };
+    }
 
-    // Si Supabase tiene activado "Confirm email", data.session viene vacío hasta confirmar correo
+    // Si identities viene vacío, el correo YA existía en Supabase (ej. creado antes con Magic Link)
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      const loginTry = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (!loginTry.error && loginTry.data.user) {
+        const { data: membership } = await supabase
+          .from('relationship_members')
+          .select('relationship_id')
+          .eq('user_id', loginTry.data.user.id)
+          .maybeSingle();
+
+        return {
+          ok: true,
+          redirectTo: membership ? '/' : '/onboarding',
+        };
+      }
+
+      return {
+        ok: false,
+        error:
+          'Este correo ya estaba registrado anteriormente (sin contraseña o con otra clave). Entra desde la pestaña "Contraseña" o actualiza su clave en Supabase.',
+      };
+    }
+
     if (!data.session) {
       return {
         ok: true,
@@ -113,7 +155,7 @@ export async function signInWithPasswordAction(
   });
 
   if (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: translateSupabaseAuthError(error.message) };
   }
 
   const { data: membership } = await supabase
