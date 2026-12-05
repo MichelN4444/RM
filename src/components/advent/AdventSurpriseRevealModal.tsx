@@ -15,9 +15,15 @@ import {
   Download,
   Heart,
   CheckCircle2,
+  Check,
   Image as ImageIcon,
 } from 'lucide-react';
-import { formatFileSize, parseMusicLink } from '@/lib/advent-utils';
+import {
+  downloadAdventAttachment,
+  formatFileSize,
+  isAttachmentDownloadable,
+  parseMusicLink,
+} from '@/lib/advent-utils';
 import type { AdventAttachment, AdventDay } from '@/types/database';
 
 interface AdventSurpriseRevealModalProps {
@@ -33,12 +39,21 @@ export function AdventSurpriseRevealModal({
   isPreviewMode = false,
   onClose,
 }: AdventSurpriseRevealModalProps) {
-  const [unsealedLetters, setUnsealedLetters] = useState<Record<string, boolean>>(
-    {}
-  );
+  const [unsealedLetters, setUnsealedLetters] = useState<
+    Record<string, boolean>
+  >({});
   const [redeemedGifts, setRedeemedGifts] = useState<Record<string, boolean>>(
     {}
   );
+  const [downloadingIds, setDownloadingIds] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [downloadedIds, setDownloadedIds] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [isDownloadingAll, setIsDownloadingAll] = useState(false);
+
+  const downloadableItems = day.attachments.filter(isAttachmentDownloadable);
 
   const toggleLetter = (id: string) => {
     setUnsealedLetters((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -46,6 +61,64 @@ export function AdventSurpriseRevealModal({
 
   const toggleRedeem = (id: string) => {
     setRedeemedGifts((prev) => ({ ...prev, [id]: true }));
+  };
+
+  const handleDownloadSingle = async (att: AdventAttachment) => {
+    setDownloadingIds((prev) => ({ ...prev, [att.id]: true }));
+    const ok = await downloadAdventAttachment(att, day.day_number, senderName);
+    setDownloadingIds((prev) => ({ ...prev, [att.id]: false }));
+    if (ok) {
+      setDownloadedIds((prev) => ({ ...prev, [att.id]: true }));
+      setTimeout(() => {
+        setDownloadedIds((prev) => ({ ...prev, [att.id]: false }));
+      }, 2800);
+    }
+  };
+
+  const handleDownloadAll = async () => {
+    if (!downloadableItems.length || isDownloadingAll) return;
+    setIsDownloadingAll(true);
+    for (const item of downloadableItems) {
+      await downloadAdventAttachment(item, day.day_number, senderName);
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    setIsDownloadingAll(false);
+  };
+
+  const renderDownloadButton = (
+    att: AdventAttachment,
+    label = 'Descargar',
+    variant: 'green' | 'light' = 'green'
+  ) => {
+    if (!isAttachmentDownloadable(att)) return null;
+    const isBusy = Boolean(downloadingIds[att.id]);
+    const isDone = Boolean(downloadedIds[att.id]);
+
+    return (
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.95 }}
+        disabled={isBusy}
+        onClick={() => handleDownloadSingle(att)}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors shrink-0 disabled:opacity-60 ${
+          variant === 'light'
+            ? 'bg-[#F7F3EA] text-[#2B4C3E] hover:bg-white'
+            : 'bg-[#2B4C3E] text-[#F7F3EA] hover:bg-[#1F382D]'
+        }`}
+      >
+        {isDone ? (
+          <>
+            <Check className="w-3.5 h-3.5 text-emerald-300" />
+            <span>Guardado</span>
+          </>
+        ) : (
+          <>
+            <Download className="w-3.5 h-3.5" />
+            <span>{isBusy ? 'Bajando...' : label}</span>
+          </>
+        )}
+      </motion.button>
+    );
   };
 
   return (
@@ -107,12 +180,30 @@ export function AdventSurpriseRevealModal({
           {/* Renderizador Rico de Adjuntos Multimedia */}
           {day.attachments.length > 0 ? (
             <div className="space-y-4">
-              <h3 className="text-xs uppercase tracking-wider font-bold text-[#2B4C3E]">
-                Especial para ti hoy ({day.attachments.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs uppercase tracking-wider font-bold text-[#2B4C3E]">
+                  Especial para ti hoy ({day.attachments.length})
+                </h3>
+
+                {downloadableItems.length >= 2 && (
+                  <button
+                    type="button"
+                    disabled={isDownloadingAll}
+                    onClick={handleDownloadAll}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#2B4C3E]/10 hover:bg-[#2B4C3E]/18 text-[#2B4C3E] text-[11px] font-semibold transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#A9383B]" />
+                    <span>
+                      {isDownloadingAll
+                        ? 'Descargando archivos...'
+                        : `Guardar todo (${downloadableItems.length})`}
+                    </span>
+                  </button>
+                )}
+              </div>
 
               {day.attachments.map((att: AdventAttachment) => {
-                // 1. MÚSICA (SPOTIFY / APPLE MUSIC - iMUSIC)
+                // 1. MÚSICA (SPOTIFY / APPLE MUSIC - iMUSIC) -> Streaming sin descarga
                 if (att.type === 'music' && att.external_url) {
                   const parsed = parseMusicLink(att.external_url);
                   return (
@@ -122,7 +213,7 @@ export function AdventSurpriseRevealModal({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-semibold text-[#2B4C3E]">
-                          <Music className="w-4 h-4 text-[#A9383B]" />
+                          <Music className="w-4 h-4 text-[#A9383B] shrink-0" />
                           <span>
                             {att.title || `Canción en ${parsed.providerLabel}`}
                           </span>
@@ -170,48 +261,57 @@ export function AdventSurpriseRevealModal({
                   );
                 }
 
-                // 2. FOTO
+                // 2. FOTO (CON BOTÓN GUARDAR FOTO)
                 if (att.type === 'photo' && att.media_url) {
                   return (
                     <div
                       key={att.id}
-                      className="rounded-2xl bg-white p-3 border border-[#DFD8CA] shadow-xs space-y-2.5"
+                      className="rounded-2xl bg-white p-3.5 border border-[#DFD8CA] shadow-xs space-y-3"
                     >
                       <img
                         src={att.media_url}
                         alt={att.title || 'Foto sorpresa'}
                         className="w-full max-h-80 object-cover rounded-xl"
                       />
-                      {(att.title || att.content_text) && (
-                        <div className="px-1">
-                          {att.title && (
-                            <p className="text-xs font-semibold text-[#2B4C3E] flex items-center gap-1.5">
-                              <ImageIcon className="w-3.5 h-3.5 text-[#A9383B]" />
-                              {att.title}
-                            </p>
-                          )}
+                      <div className="flex items-center justify-between gap-3 px-0.5">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#2B4C3E] flex items-center gap-1.5">
+                            <ImageIcon className="w-3.5 h-3.5 text-[#A9383B] shrink-0" />
+                            <span className="truncate">
+                              {att.title || 'Fotografía especial'}
+                            </span>
+                          </p>
                           {att.content_text && (
                             <p className="text-xs text-[#5A655E] mt-0.5">
                               {att.content_text}
                             </p>
                           )}
                         </div>
-                      )}
+
+                        {renderDownloadButton(att, 'Guardar foto')}
+                      </div>
                     </div>
                   );
                 }
 
-                // 3. VÍDEO
+                // 3. VÍDEO (CON BOTÓN GUARDAR VÍDEO)
                 if (att.type === 'video' && att.media_url) {
                   return (
                     <div
                       key={att.id}
-                      className="rounded-2xl bg-[#20352B] text-[#F7F3EA] p-3.5 space-y-2.5"
+                      className="rounded-2xl bg-[#20352B] text-[#F7F3EA] p-4 space-y-3"
                     >
-                      <div className="flex items-center gap-2 text-xs font-semibold">
-                        <Video className="w-4 h-4 text-[#E39A9C]" />
-                        <span>{att.title || 'Vídeo especial para ti'}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
+                          <Video className="w-4 h-4 text-[#E39A9C] shrink-0" />
+                          <span className="truncate">
+                            {att.title || 'Vídeo especial para ti'}
+                          </span>
+                        </div>
+
+                        {renderDownloadButton(att, 'Guardar vídeo', 'light')}
                       </div>
+
                       <video
                         src={att.media_url}
                         controls
@@ -227,20 +327,20 @@ export function AdventSurpriseRevealModal({
                   );
                 }
 
-                // 4. AUDIO / NOTA DE VOZ
+                // 4. AUDIO / NOTA DE VOZ (CON BOTÓN DESCARGAR AUDIO)
                 if (att.type === 'audio') {
                   return (
                     <div
                       key={att.id}
-                      className="rounded-2xl bg-[#EAEEE8] border border-[#D5DDD2] p-4 space-y-2.5"
+                      className="rounded-2xl bg-[#EAEEE8] border border-[#D5DDD2] p-4 space-y-3"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-[#2B4C3E]">
-                          <div className="w-8 h-8 rounded-full bg-[#A9383B] text-white flex items-center justify-center">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 text-xs font-semibold text-[#2B4C3E] min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-[#A9383B] text-white flex items-center justify-center shrink-0">
                             <Mic className="w-4 h-4" />
                           </div>
-                          <div>
-                            <span className="block">
+                          <div className="min-w-0">
+                            <span className="block truncate">
                               {att.title || `Nota de voz de ${senderName}`}
                             </span>
                             {att.duration_seconds && (
@@ -250,6 +350,8 @@ export function AdventSurpriseRevealModal({
                             )}
                           </div>
                         </div>
+
+                        {renderDownloadButton(att, 'Guardar audio')}
                       </div>
 
                       {att.media_url ? (
@@ -260,7 +362,7 @@ export function AdventSurpriseRevealModal({
                         />
                       ) : (
                         <p className="text-xs text-[#5A655E] italic">
-                          Audio listo para reproducir desde el dispositivo.
+                          Nota de voz preparada para este día.
                         </p>
                       )}
 
@@ -273,7 +375,7 @@ export function AdventSurpriseRevealModal({
                   );
                 }
 
-                // 5. CARTA SELLADA INTERACTIVA
+                // 5. CARTA SELLADA INTERACTIVA (CON OPCIÓN DE DESCARGAR EN .TXT)
                 if (att.type === 'letter') {
                   const isOpen = Boolean(unsealedLetters[att.id]);
                   return (
@@ -286,20 +388,20 @@ export function AdventSurpriseRevealModal({
                         onClick={() => toggleLetter(att.id)}
                         className="w-full p-4 flex items-center justify-between text-left hover:bg-[#F5EFE2] transition-colors"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-[#A9383B] text-white flex items-center justify-center shadow-xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-[#A9383B] text-white flex items-center justify-center shadow-xs shrink-0">
                             <Mail className="w-4 h-4" />
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <span className="text-[10px] uppercase tracking-widest text-[#A9383B] font-bold block">
                               Carta íntima sellada
                             </span>
-                            <p className="text-sm font-serif font-semibold text-[#2B4C3E]">
+                            <p className="text-sm font-serif font-semibold text-[#2B4C3E] truncate">
                               {att.title || 'Ábrela cuando estés a solas'}
                             </p>
                           </div>
                         </div>
-                        <span className="text-xs font-semibold text-[#2B4C3E] underline">
+                        <span className="text-xs font-semibold text-[#2B4C3E] underline shrink-0 ml-2">
                           {isOpen ? 'Doblar' : 'Abrir sobre'}
                         </span>
                       </button>
@@ -310,11 +412,15 @@ export function AdventSurpriseRevealModal({
                             initial={{ opacity: 0, height: 0 }}
                             animate={{ opacity: 1, height: 'auto' }}
                             exit={{ opacity: 0, height: 0 }}
-                            className="px-5 pb-5 pt-2 border-t border-dashed border-[#DFD8CA]"
+                            className="px-5 pb-5 pt-3 border-t border-dashed border-[#DFD8CA] space-y-3"
                           >
                             <p className="font-serif text-sm leading-relaxed text-[#2C3A33] whitespace-pre-line">
                               {att.content_text}
                             </p>
+
+                            <div className="pt-2 flex justify-end">
+                              {renderDownloadButton(att, 'Guardar carta')}
+                            </div>
                           </motion.div>
                         )}
                       </AnimatePresence>
@@ -322,7 +428,7 @@ export function AdventSurpriseRevealModal({
                   );
                 }
 
-                // 6. DOCUMENTO / PDF / ENTRADAS
+                // 6. DOCUMENTO / PDF / ENTRADAS (CON DESCARGA DIRECTA FORZADA)
                 if (att.type === 'doc') {
                   return (
                     <div
@@ -344,18 +450,7 @@ export function AdventSurpriseRevealModal({
                         </div>
                       </div>
 
-                      {att.media_url && (
-                        <a
-                          href={att.media_url}
-                          download={att.file_name || 'sorpresa.pdf'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-2 rounded-xl bg-[#2B4C3E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Abrir</span>
-                        </a>
-                      )}
+                      {renderDownloadButton(att, 'Descargar')}
                     </div>
                   );
                 }

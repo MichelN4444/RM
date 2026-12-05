@@ -225,7 +225,7 @@ export function AdventCalendarModule({
 
   return (
     <div className="space-y-4">
-      {/* Selector Principal: Recibir de mi Pareja (Días Bloqueados) vs Editar Mi Regalo (Noelli Studio) */}
+      {/* Selector Principal con Píldora Animada */}
       <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#EAE5DA] border border-[#DDD6C7]">
         <button
           type="button"
@@ -233,14 +233,19 @@ export function AdventCalendarModule({
             setPerspective('recipient');
             setLockedAttemptNotice(null);
           }}
-          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-            perspective === 'recipient'
-              ? 'bg-[#2B4C3E] text-[#F7F3EA] shadow-xs'
-              : 'text-[#4E5C52]'
+          className={`relative py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            perspective === 'recipient' ? 'text-[#F7F3EA]' : 'text-[#4E5C52]'
           }`}
         >
-          <Gift className="w-3.5 h-3.5" />
-          <span>De {partnerName} para mí</span>
+          {perspective === 'recipient' && (
+            <motion.span
+              layoutId="advent-perspective-pill"
+              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              className="absolute inset-0 rounded-xl bg-[#2B4C3E] shadow-xs"
+            />
+          )}
+          <Gift className="w-3.5 h-3.5 relative z-10 shrink-0" />
+          <span className="relative z-10 truncate">De {partnerName}</span>
         </button>
 
         <button
@@ -250,14 +255,19 @@ export function AdventCalendarModule({
             setSimulatePartnerLockInCreator(false);
             setLockedAttemptNotice(null);
           }}
-          className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-            perspective === 'creator'
-              ? 'bg-[#A9383B] text-white shadow-xs'
-              : 'text-[#4E5C52]'
+          className={`relative py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            perspective === 'creator' ? 'text-white' : 'text-[#4E5C52]'
           }`}
         >
-          <PenLine className="w-3.5 h-3.5" />
-          <span>Crear para {partnerName}</span>
+          {perspective === 'creator' && (
+            <motion.span
+              layoutId="advent-perspective-pill"
+              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              className="absolute inset-0 rounded-xl bg-[#A9383B] shadow-xs"
+            />
+          )}
+          <PenLine className="w-3.5 h-3.5 relative z-10 shrink-0" />
+          <span className="relative z-10 truncate">Crear para {partnerName}</span>
         </button>
       </div>
 
@@ -356,9 +366,9 @@ export function AdventCalendarModule({
         )}
       </AnimatePresence>
 
-      {/* Cuadrícula de las 24 Puertas del Calendario de Adviento */}
-      <div className="grid grid-cols-4 gap-2.5">
-        {activeCalendar.days.map((day) => {
+      {/* Cuadrícula Responsiva de las 24 Puertas (3x8 en móvil compacto, 4x6 en pantallas amplias) */}
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+        {activeCalendar.days.map((day, idx) => {
           const lockEval = evaluateAdventDoorLock(
             day.unlock_date,
             now,
@@ -379,13 +389,20 @@ export function AdventCalendarModule({
             <motion.button
               key={day.id}
               type="button"
+              initial={{ opacity: 0, scale: 0.94 }}
               animate={
-                isShaking ? { x: [0, -6, 6, -5, 5, 0] } : { x: 0 }
+                isShaking
+                  ? { opacity: 1, scale: 1, x: [0, -6, 6, -5, 5, 0] }
+                  : { opacity: 1, scale: 1, x: 0 }
               }
-              transition={{ duration: 0.35 }}
-              whileTap={{ scale: 0.96 }}
+              transition={{
+                duration: 0.3,
+                delay: Math.min(idx * 0.015, 0.25),
+              }}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.95 }}
               onClick={() => handleDoorTap(day)}
-              className={`relative aspect-square rounded-2xl p-2.5 flex flex-col justify-between text-left border transition-all ${
+              className={`relative aspect-square rounded-2xl p-3 flex flex-col justify-between text-left border transition-colors ${
                 isLocked
                   ? 'bg-[#ECE8DE]/90 border-[#DDD6C7] text-[#7D857D]'
                   : lockEval.isTodayDoor && perspective === 'recipient'

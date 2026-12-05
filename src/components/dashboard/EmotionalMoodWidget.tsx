@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sun,
   Heart,
@@ -12,6 +12,7 @@ import {
   Check,
 } from 'lucide-react';
 import { updateEmotionalMoodAction } from '@/app/actions/couple-actions';
+import { formatDisplayName, getFirstName } from '@/lib/utils';
 import type { EmotionalMood, Profile } from '@/types/database';
 
 interface MoodConfig {
@@ -19,7 +20,6 @@ interface MoodConfig {
   label: string;
   shortDesc: string;
   icon: React.ComponentType<{ className?: string }>;
-  badgeColor: string;
 }
 
 export const MOOD_OPTIONS: MoodConfig[] = [
@@ -28,42 +28,36 @@ export const MOOD_OPTIONS: MoodConfig[] = [
     label: 'Radiante',
     shortDesc: 'Con mucha energía hoy',
     icon: Sun,
-    badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
   },
   {
     id: 'loved',
     label: 'Enamorado/a',
     shortDesc: 'Extrañándote bonito',
     icon: Heart,
-    badgeColor: 'bg-rose-50 text-rose-800 border-rose-200',
   },
   {
     id: 'peaceful',
     label: 'En paz',
     shortDesc: 'Tranquilo/a y agradecido/a',
     icon: CloudSun,
-    badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   },
   {
     id: 'nostalgic',
     label: 'Nostálgico/a',
     shortDesc: 'Recordando momentos juntos',
     icon: Sparkles,
-    badgeColor: 'bg-purple-50 text-purple-800 border-purple-200',
   },
   {
     id: 'tired',
     label: 'Agotado/a',
-    shortDesc: 'Día pesado de trabajo',
+    shortDesc: 'Día pesado, necesito calma',
     icon: Moon,
-    badgeColor: 'bg-slate-100 text-slate-800 border-slate-200',
   },
   {
     id: 'need_hugs',
     label: 'Necesito mimos',
     shortDesc: 'Guárdame un abrazo largo',
     icon: HandHeart,
-    badgeColor: 'bg-pink-50 text-pink-800 border-pink-200',
   },
 ];
 
@@ -86,12 +80,12 @@ export function EmotionalMoodWidget({
     MOOD_OPTIONS.find((m) => m.id === selectedMood) || MOOD_OPTIONS[1];
   const partnerMoodObj =
     MOOD_OPTIONS.find((m) => m.id === partnerUser?.current_mood) ||
-    MOOD_OPTIONS[0];
+    MOOD_OPTIONS[2];
 
   const handleOneClickMood = (mood: EmotionalMood) => {
     setSelectedMood(mood);
     setJustUpdated(true);
-    setTimeout(() => setJustUpdated(false), 2000);
+    setTimeout(() => setJustUpdated(false), 2200);
 
     startTransition(async () => {
       await updateEmotionalMoodAction(mood);
@@ -100,65 +94,88 @@ export function EmotionalMoodWidget({
 
   const MyIcon = myMoodObj.icon;
   const PartnerIcon = partnerMoodObj.icon;
+  const myFirstName = getFirstName(currentUser.full_name);
+  const partnerDisplayName = partnerUser
+    ? formatDisplayName(partnerUser.full_name)
+    : 'Tu Pareja';
 
   return (
-    <section className="rounded-3xl bg-white p-4 border border-[#EFE6E2] shadow-xs space-y-4">
-      <div className="flex items-center justify-between">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.14, type: 'spring', stiffness: 280, damping: 26 }}
+      className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] space-y-4"
+    >
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-serif font-semibold text-[#231917]">
-             Sintonía Emocional de Hoy
+          <h2 className="text-base font-serif font-semibold text-[#231917]">
+            Sintonía Emocional de Hoy
           </h2>
-          <p className="text-xs text-[#7D6C67]">
-            Toca un estado en 1 click para avisarle a tu pareja cómo te sientes
+          <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
+            Toca un estado en 1 click para avisarle cómo te sientes hoy
           </p>
         </div>
-        {justUpdated && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium border border-emerald-200">
-            <Check className="w-3 h-3" />
-            Sincronizado
-          </span>
-        )}
+
+        <AnimatePresence>
+          {justUpdated && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.85, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200 shrink-0"
+            >
+              <Check className="w-3 h-3" />
+              Enviado
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
 
-      {/* Estado actual de ambos (Android + iOS) */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#8C4A52] text-white flex items-center justify-center shrink-0">
+      {/* Estado actual de ambos: 1 columna amplia en móvil pequeño, 2 en pantallas medianas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-[#8C4A52] text-white flex items-center justify-center shrink-0 shadow-xs">
             <MyIcon className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <span className="text-[10px] uppercase tracking-wider text-[#7D6C67] block">
-              Tú ({currentUser.full_name})
-            </span>
-            <p className="text-xs font-semibold text-[#231917] truncate">
-              {myMoodObj.label}
-            </p>
-            <p className="text-[11px] text-[#6E5D59] truncate">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-[#8C4A52]">
+                Tú · {myFirstName}
+              </span>
+              <span className="text-xs font-bold text-[#231917]">
+                {myMoodObj.label}
+              </span>
+            </div>
+            <p className="text-xs text-[#6E5D59] mt-0.5">
               {myMoodObj.shortDesc}
             </p>
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#D9A7AE]/35 text-[#8C4A52] flex items-center justify-center shrink-0">
+        <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-[#D9A7AE]/35 text-[#8C4A52] flex items-center justify-center shrink-0">
             <PartnerIcon className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <span className="text-[10px] uppercase tracking-wider text-[#7D6C67] block">
-              {partnerUser ? partnerUser.full_name : 'Tu Pareja'}
-            </span>
-            <p className="text-xs font-semibold text-[#231917] truncate">
-              {partnerUser ? partnerMoodObj.label : 'Esperando vínculo'}
-            </p>
-            <p className="text-[11px] text-[#6E5D59] truncate">
-              {partnerUser?.mood_note || partnerMoodObj.shortDesc}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-[#7D6C67]">
+                {partnerDisplayName}
+              </span>
+              <span className="text-xs font-bold text-[#231917]">
+                {partnerUser ? partnerMoodObj.label : 'Pendiente'}
+              </span>
+            </div>
+            <p className="text-xs text-[#6E5D59] mt-0.5">
+              {partnerUser
+                ? partnerUser.mood_note || partnerMoodObj.shortDesc
+                : 'Esperando vínculo de pareja'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Selector 1-Click */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* Selector 1-Click: 2 columnas espaciosas en móvil, 3 en pantallas amplias + Fondo animado */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {MOOD_OPTIONS.map((option) => {
           const Icon = option.icon;
           const isSelected = selectedMood === option.id;
@@ -166,32 +183,42 @@ export function EmotionalMoodWidget({
             <motion.button
               key={option.id}
               type="button"
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.96 }}
               disabled={isPending}
               onClick={() => handleOneClickMood(option.id)}
-              className={`p-2.5 rounded-2xl border text-left transition-all flex flex-col justify-between ${
+              className={`relative p-3.5 rounded-2xl border text-left transition-colors overflow-hidden flex flex-col justify-between min-h-[86px] ${
                 isSelected
-                  ? 'bg-[#8C4A52] text-white border-[#8C4A52] shadow-sm'
+                  ? 'text-white border-[#8C4A52] shadow-md shadow-[#8C4A52]/20'
                   : 'bg-[#FAF7F5] text-[#3D2F2C] border-[#E6DAD5] hover:border-[#8C4A52]/40'
               }`}
             >
-              <div className="flex items-center justify-between w-full">
+              {isSelected && (
+                <motion.div
+                  layoutId="active-mood-card-bg"
+                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                  className="absolute inset-0 bg-[#8C4A52]"
+                />
+              )}
+
+              <div className="relative z-10 flex items-center justify-between w-full">
                 <Icon
                   className={`w-4 h-4 ${
                     isSelected ? 'text-rose-100' : 'text-[#8C4A52]'
                   }`}
                 />
                 {isSelected && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-200" />
+                  <span className="w-2 h-2 rounded-full bg-rose-200" />
                 )}
               </div>
-              <div className="mt-2">
-                <p className="text-xs font-semibold leading-tight">
+
+              <div className="relative z-10 mt-2.5">
+                <p className="text-xs sm:text-sm font-semibold leading-tight">
                   {option.label}
                 </p>
                 <p
-                  className={`text-[10px] mt-0.5 line-clamp-1 ${
-                    isSelected ? 'text-rose-100/85' : 'text-[#7D6C67]'
+                  className={`text-[11px] mt-0.5 leading-snug ${
+                    isSelected ? 'text-rose-100/90' : 'text-[#7D6C67]'
                   }`}
                 >
                   {option.shortDesc}
@@ -201,6 +228,6 @@ export function EmotionalMoodWidget({
           );
         })}
       </div>
-    </section>
+    </motion.section>
   );
 }

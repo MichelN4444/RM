@@ -68,9 +68,15 @@ export default function CoupleOnboardingPage() {
 
   const copyCode = async () => {
     if (!generatedCode) return;
-    await navigator.clipboard.writeText(generatedCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(generatedCode);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Silencioso en HTTP sin SSL
+    }
   };
 
   const shareWithPartner = async () => {

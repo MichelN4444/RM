@@ -15,6 +15,7 @@ import {
 import {
   calculateElapsedPrecision,
   calculateNextMilestoneCountdown,
+  formatDisplayName,
   hasOfficialAnniversary,
 } from '@/lib/utils';
 import { updateRelationshipDatesAction } from '@/app/actions/couple-actions';
@@ -47,6 +48,8 @@ export function LiveTimeCounters({
     anniversaryDate
   );
 
+  const displayMyName = formatDisplayName(myName);
+  const displayPartnerName = formatDisplayName(partnerName);
   const isOfficial = hasOfficialAnniversary(localAnnivDate);
 
   const [now, setNow] = useState<Date>(() => new Date(initialNowIso));
@@ -147,91 +150,121 @@ export function LiveTimeCounters({
 
   return (
     <>
-      <section className="space-y-3.5">
+      <section className="space-y-4">
         {/* Tarjeta Principal Hero: Contadores en Vivo */}
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#8C4A52] via-[#743941] to-[#4A2228] text-[#FAF7F5] p-5 shadow-[0_18px_40px_-15px_rgba(140,74,82,0.45)]"
+          initial={{ opacity: 0, y: 14, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 280, damping: 26 }}
+          className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#8C4A52] via-[#733840] to-[#461F25] text-[#FAF7F5] p-5 sm:p-6 shadow-[0_22px_48px_-16px_rgba(140,74,82,0.5)]"
         >
-          <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/5 blur-2xl pointer-events-none" />
+          {/* Resplandor ambiental animado sutil */}
+          <motion.div
+            animate={{
+              scale: [1, 1.15, 1],
+              opacity: [0.12, 0.22, 0.12],
+            }}
+            transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-rose-200 blur-3xl pointer-events-none"
+          />
 
-          {/* Cabecera de Pareja, Botón Editar Fechas y Selector de Hito */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 backdrop-blur-xs text-xs font-medium truncate">
-                <Heart className="w-3.5 h-3.5 fill-rose-200 text-rose-200 animate-pulse shrink-0" />
-                <span className="truncate">
-                  {myName} & {partnerName}
+          {/* Cabecera Espaciosa sin truncar nombres */}
+          <div className="relative flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/12 backdrop-blur-xs text-xs sm:text-sm font-medium">
+              <motion.span
+                animate={{ scale: [1, 1.18, 1] }}
+                transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                className="inline-flex"
+              >
+                <Heart className="w-3.5 h-3.5 fill-rose-200 text-rose-200 shrink-0" />
+              </motion.span>
+              <span>
+                {displayMyName} & {displayPartnerName}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              {isOfficial ? (
+                <div className="inline-flex rounded-full bg-black/22 p-0.5 text-[11px]">
+                  {(
+                    [
+                      ['anniversary', 'Noviazgo'],
+                      ['meeting', 'Nos conocimos'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = activeClockView === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setActiveClockView(key)}
+                        className={`relative px-3 py-1 rounded-full transition-colors ${
+                          active
+                            ? 'text-[#743941] font-semibold'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="clock-mode-pill"
+                            transition={{
+                              type: 'spring',
+                              stiffness: 400,
+                              damping: 30,
+                            }}
+                            className="absolute inset-0 rounded-full bg-[#FAF7F5]"
+                          />
+                        )}
+                        <span className="relative z-10">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="px-3 py-1 rounded-full bg-white/14 text-rose-100 text-[11px] font-medium whitespace-nowrap">
+                  Conociéndonos ✨
                 </span>
-              </div>
+              )}
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => openEditor()}
                 title="Editar fechas de nuestra historia"
                 aria-label="Editar fechas"
-                className="w-7 h-7 rounded-full bg-white/12 hover:bg-white/22 text-rose-100 flex items-center justify-center transition-colors shrink-0"
+                className="w-8 h-8 rounded-full bg-white/12 hover:bg-white/24 text-rose-100 flex items-center justify-center transition-colors shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
-              </button>
+              </motion.button>
             </div>
-
-            {isOfficial ? (
-              <div className="inline-flex rounded-full bg-black/20 p-0.5 text-[11px] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveClockView('anniversary')}
-                  className={`px-2.5 py-1 rounded-full transition-all ${
-                    activeClockView === 'anniversary'
-                      ? 'bg-[#FAF7F5] text-[#743941] font-semibold'
-                      : 'text-white/75'
-                  }`}
-                >
-                  Noviazgo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveClockView('meeting')}
-                  className={`px-2.5 py-1 rounded-full transition-all ${
-                    activeClockView === 'meeting'
-                      ? 'bg-[#FAF7F5] text-[#743941] font-semibold'
-                      : 'text-white/75'
-                  }`}
-                >
-                  Nos conocimos
-                </button>
-              </div>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full bg-white/14 text-rose-100 text-[11px] font-medium shrink-0">
-                Conociéndonos ✨
-              </span>
-            )}
           </div>
 
           {/* Contador Principal de Días Totales */}
-          <div className="mt-4 flex items-baseline justify-between">
+          <div className="relative mt-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs uppercase tracking-widest text-rose-100/80">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-rose-100/80 font-medium">
                 {isOfficial && activeClockView === 'anniversary'
                   ? 'Tiempo siendo novios'
                   : 'Desde que cruzamos caminos'}
               </p>
-              <div className="flex items-baseline gap-2 mt-1">
+              <div className="flex items-baseline gap-2.5 mt-1">
                 <span
                   suppressHydrationWarning
-                  className="text-4xl font-serif font-semibold tracking-tight"
+                  className="text-4xl sm:text-5xl font-serif font-semibold tracking-tight leading-none"
                 >
                   {displayedClock.totalDays.toLocaleString('es-MX')}
                 </span>
-                <span className="text-sm text-rose-100/90 font-medium">
+                <span className="text-sm sm:text-base text-rose-100/90 font-medium">
                   días juntos
                 </span>
               </div>
             </div>
 
-            <div className="text-right text-xs text-rose-100/85">
-              <span suppressHydrationWarning className="block font-medium">
+            <div className="text-right text-xs text-rose-100/85 ml-auto">
+              <span
+                suppressHydrationWarning
+                className="block font-semibold text-sm text-white"
+              >
                 {displayedClock.years}a · {displayedClock.months}m ·{' '}
                 {displayedClock.days}d
               </span>
@@ -242,55 +275,62 @@ export function LiveTimeCounters({
           </div>
 
           {/* Desglose en Vivo: Meses, Horas, Minutos, Segundos */}
-          <div className="mt-4 grid grid-cols-4 gap-2">
-            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-3 py-2.5 text-center border border-white/10">
+          <div className="relative mt-5 grid grid-cols-4 gap-2 sm:gap-3">
+            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-2 py-3 text-center border border-white/10">
               <span
                 suppressHydrationWarning
-                className="block text-lg font-mono font-semibold"
+                className="block text-lg sm:text-xl font-mono font-semibold"
               >
                 {displayedClock.years * 12 + displayedClock.months}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75">
+              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
                 Meses
               </span>
             </div>
-            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-3 py-2.5 text-center border border-white/10">
+            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-2 py-3 text-center border border-white/10">
               <span
                 suppressHydrationWarning
-                className="block text-lg font-mono font-semibold"
+                className="block text-lg sm:text-xl font-mono font-semibold"
               >
                 {String(displayedClock.hours).padStart(2, '0')}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75">
+              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
                 Horas
               </span>
             </div>
-            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-3 py-2.5 text-center border border-white/10">
+            <div className="rounded-2xl bg-white/10 backdrop-blur-xs px-2 py-3 text-center border border-white/10">
               <span
                 suppressHydrationWarning
-                className="block text-lg font-mono font-semibold"
+                className="block text-lg sm:text-xl font-mono font-semibold"
               >
                 {String(displayedClock.minutes).padStart(2, '0')}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75">
+              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
                 Minutos
               </span>
             </div>
-            <div className="rounded-2xl bg-white/14 backdrop-blur-xs px-3 py-2.5 text-center border border-rose-200/25">
-              <span
-                suppressHydrationWarning
-                className="block text-lg font-mono font-semibold text-rose-100"
-              >
-                {String(displayedClock.seconds).padStart(2, '0')}
-              </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/80">
+            <div className="rounded-2xl bg-white/16 backdrop-blur-xs px-2 py-3 text-center border border-rose-200/30 overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={displayedClock.seconds}
+                  initial={{ y: -10, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 10, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  suppressHydrationWarning
+                  className="block text-lg sm:text-xl font-mono font-semibold text-rose-100"
+                >
+                  {String(displayedClock.seconds).padStart(2, '0')}
+                </motion.span>
+              </AnimatePresence>
+              <span className="text-[10px] uppercase tracking-wider text-rose-100/80 mt-0.5 block">
                 Segs
               </span>
             </div>
           </div>
 
           {/* Barra comparativa secundaria */}
-          <div className="mt-3.5 pt-3 border-t border-white/12 flex items-center justify-between gap-2 text-xs text-rose-100/85">
+          <div className="relative mt-4 pt-3.5 border-t border-white/12 flex flex-wrap items-center justify-between gap-2.5 text-xs text-rose-100/85">
             <div className="flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-rose-200 shrink-0" />
               <span>
@@ -302,7 +342,7 @@ export function LiveTimeCounters({
             </div>
 
             {isOfficial ? (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-rose-200 shrink-0" />
                 <span>
                   Novios hace{' '}
@@ -312,41 +352,54 @@ export function LiveTimeCounters({
                 </span>
               </div>
             ) : (
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.96 }}
                 onClick={() => openEditor(true)}
-                className="px-2.5 py-1 rounded-full bg-[#FAF7F5] text-[#743941] text-[11px] font-semibold hover:bg-white transition-colors shrink-0"
+                className="px-3.5 py-1.5 rounded-full bg-[#FAF7F5] text-[#743941] text-xs font-semibold hover:bg-white transition-colors shadow-xs"
               >
                 ¿Ya son novios? Registrar ♥
-              </button>
+              </motion.button>
             )}
           </div>
         </motion.div>
 
-        {/* Cuenta regresiva al próximo hito o fecha especial */}
-        <div className="rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center shrink-0">
+        {/* Cuenta regresiva al próximo hito — Diseño aireado sin apretar textos */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.06, type: 'spring', stiffness: 280, damping: 26 }}
+          className="rounded-[26px] bg-white p-4 sm:p-5 border border-[#EFE6E2] shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52] whitespace-nowrap">
                   Próximo Hito
                 </span>
-                <span suppressHydrationWarning className="text-xs text-[#7D6C67]">
+                <span
+                  suppressHydrationWarning
+                  className="text-xs font-medium text-[#7D6C67] whitespace-nowrap"
+                >
                   {nextMilestone.formattedDate}
                 </span>
               </div>
-              <p className="text-sm font-semibold text-[#231917] mt-0.5">
+              <p className="text-sm sm:text-base font-serif font-semibold text-[#231917] mt-1">
                 {nextMilestone.title}
               </p>
             </div>
           </div>
 
-          <div className="text-right shrink-0">
-            <div className="inline-flex items-baseline gap-1 px-3 py-1.5 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5]">
-              <Sparkles className="w-3.5 h-3.5 text-[#8C4A52] self-center mr-0.5" />
+          <div className="flex items-center justify-between sm:justify-end pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#F5EFEA] shrink-0">
+            <span className="text-[11px] text-[#7D6C67] sm:hidden">
+              Tiempo restante
+            </span>
+            <div className="inline-flex items-baseline gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5]">
+              <Sparkles className="w-3.5 h-3.5 text-[#8C4A52] self-center" />
               <span
                 suppressHydrationWarning
                 className="text-base font-mono font-bold text-[#8C4A52]"
@@ -361,17 +414,23 @@ export function LiveTimeCounters({
               </span>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Modal para Editar Fechas en Cualquier Momento */}
       <AnimatePresence>
         {showEditModal && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          >
             <motion.form
-              initial={{ opacity: 0, y: 36 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 36 }}
+              initial={{ opacity: 0, y: 40, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 40, scale: 0.98 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               onSubmit={handleSaveDates}
               className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-[#EFE6E2] space-y-4"
             >
@@ -487,7 +546,7 @@ export function LiveTimeCounters({
                 </span>
               </button>
             </motion.form>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </>

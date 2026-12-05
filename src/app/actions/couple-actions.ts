@@ -8,6 +8,10 @@ import type {
   AdventAttachment,
   DateMood,
   EmotionalMood,
+  Memory,
+  MemoryEntryType,
+  Profile,
+  ProfilePreferences,
 } from '@/types/database';
 
 async function resolveSiteUrl(): Promise<string> {
@@ -607,4 +611,175 @@ export async function openAdventDaySurpriseAction(dayId: string) {
 
   revalidatePath('/');
   return { ok: true, data };
+}
+
+export async function createMemoryAction(input: {
+  relationshipId: string;
+  title: string;
+  description: string;
+  memoryDate: string;
+  mediaUrls: string[];
+  tags: string[];
+  location: string;
+  entryType: MemoryEntryType;
+  isFavorite?: boolean;
+}): Promise<{ ok: boolean; memory?: Memory; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return {
+      ok: true,
+      memory: {
+        id: `demo-mem-${Date.now()}`,
+        relationship_id: input.relationshipId,
+        title: input.title.trim(),
+        description: input.description.trim() || null,
+        memory_date: input.memoryDate,
+        media_urls: input.mediaUrls,
+        tags: input.tags,
+        location: input.location.trim() || null,
+        entry_type: input.entryType,
+        is_favorite: input.isFavorite ?? true,
+        created_by: null,
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { data, error } = await supabase
+    .from('memories')
+    .insert({
+      relationship_id: input.relationshipId,
+      title: input.title.trim(),
+      description: input.description.trim() || null,
+      memory_date: input.memoryDate,
+      media_urls: input.mediaUrls,
+      tags: input.tags,
+      location: input.location.trim() || null,
+      entry_type: input.entryType,
+      is_favorite: input.isFavorite ?? true,
+      created_by: user.id,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message || 'No se pudo guardar la memoria.',
+    };
+  }
+
+  revalidatePath('/');
+  return { ok: true, memory: data as Memory };
+}
+
+export async function toggleMemoryFavoriteAction(
+  memoryId: string,
+  isFavorite: boolean
+) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('memories')
+    .update({ is_favorite: isFavorite })
+    .eq('id', memoryId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function deleteMemoryAction(memoryId: string) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('memories')
+    .delete()
+    .eq('id', memoryId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function updateProfileDossierAction(input: {
+  targetProfileId: string;
+  relationshipId: string;
+  fullName: string;
+  birthdate: string | null;
+  preferences: ProfilePreferences;
+}): Promise<{ ok: boolean; profile?: Profile; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const cleanName = input.fullName.trim() || 'Pareja';
+  const cleanBirthdate = input.birthdate?.trim() ? input.birthdate.trim() : null;
+
+  const { data: updated, error } = await supabase
+    .from('profiles')
+    .update({
+      full_name: cleanName,
+      birthdate: cleanBirthdate,
+      preferences: input.preferences,
+    })
+    .eq('id', input.targetProfileId)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  // Si devuelve null al editar el perfil de la pareja, falta habilitar la política RLS compartida
+  if (!updated) {
+    return {
+      ok: false,
+      error:
+        'Para editar el perfil de tu pareja desde tu teléfono, ejecuta en Supabase SQL Editor el script 20261205010000_partner_dossier_edit.sql (tu propio perfil ya puedes editarlo libremente).',
+    };
+  }
+
+  // Si configuraron fecha de cumpleaños, sincronizarla en fechas especiales
+  if (cleanBirthdate) {
+    const birthdayTitle = `Cumpleaños de ${cleanName.split(' ')[0]}`;
+    await supabase
+      .from('special_dates')
+      .delete()
+      .eq('relationship_id', input.relationshipId)
+      .ilike('title', `Cumpleaños de ${cleanName.split(' ')[0]}%`);
+
+    await supabase.from('special_dates').insert({
+      relationship_id: input.relationshipId,
+      title: birthdayTitle,
+      date: cleanBirthdate,
+      category: 'cumpleaños',
+      is_recurring: true,
+      notify_days_before: 14,
+    });
+  }
+
+  revalidatePath('/');
+  return { ok: true, profile: updated as Profile };
 }

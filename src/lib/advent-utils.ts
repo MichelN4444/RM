@@ -1,4 +1,8 @@
-import type { AdventAttachmentType, MusicProvider } from '@/types/database';
+import type {
+  AdventAttachment,
+  AdventAttachmentType,
+  MusicProvider,
+} from '@/types/database';
 
 export interface ParsedMusicEmbed {
   provider: MusicProvider;
@@ -217,3 +221,121 @@ export const ADVENT_SURPRISE_IDEAS: SurpriseIdeaPrompt[] = [
       'Crea un vale por desayuno en la cama, masaje de espalda o elegir la próxima escapada.',
   },
 ];
+
+export function isAttachmentDownloadable(att: AdventAttachment): boolean {
+  if (att.type === 'music' || att.type === 'gift') return false;
+  if (att.type === 'letter') return Boolean(att.content_text?.trim());
+  return Boolean(att.media_url && !att.media_url.startsWith('#'));
+}
+
+export function buildAttachmentFileName(
+  att: AdventAttachment,
+  dayNumber: number
+): string {
+  if (att.file_name?.trim()) {
+    return `Dia-${dayNumber}-${att.file_name.trim()}`;
+  }
+
+  const slugTitle = (att.title || att.type)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+
+  const extByMime: Record<string, string> = {
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'video/quicktime': 'mov',
+    'video/webm': 'webm',
+    'audio/mpeg': 'mp3',
+    'audio/mp4': 'm4a',
+    'audio/x-m4a': 'm4a',
+    'audio/wav': 'wav',
+    'audio/ogg': 'ogg',
+    'application/pdf': 'pdf',
+    'text/plain': 'txt',
+  };
+
+  let ext = (att.mime_type && extByMime[att.mime_type]) || '';
+  if (!ext) {
+    if (att.type === 'photo') ext = 'jpg';
+    else if (att.type === 'video') ext = 'mp4';
+    else if (att.type === 'audio') ext = 'webm';
+    else if (att.type === 'doc') ext = 'pdf';
+    else ext = 'txt';
+  }
+
+  return `Dia-${dayNumber}-${slugTitle || 'sorpresa'}.${ext}`;
+}
+
+function triggerBrowserDownload(href: string, fileName: string) {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = fileName;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+/**
+ * Descarga en el teléfono o PC cualquier adjunto permitido del Calendario de Adviento:
+ * Fotos, videos, notas de voz / audios, documentos (PDF/Word) y cartas (.txt).
+ * Excluye enlaces de streaming (Spotify / Apple Music).
+ */
+export async function downloadAdventAttachment(
+  att: AdventAttachment,
+  dayNumber: number,
+  senderName: string
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !isAttachmentDownloadable(att)) {
+    return false;
+  }
+
+  const fileName = buildAttachmentFileName(att, dayNumber);
+
+  // 1. Si es una Carta sellada, generamos un archivo .txt de recuerdo
+  if (att.type === 'letter') {
+    const header = `Carta del Día ${dayNumber} — De ${senderName}\n${
+      att.title ? `Título: ${att.title}\n` : ''
+    }${'─'.repeat(42)}\n\n`;
+    const blob = new Blob([header + (att.content_text || '')], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const blobUrl = URL.createObjectURL(blob);
+    triggerBrowserDownload(blobUrl, fileName);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    return true;
+  }
+
+  const mediaUrl = att.media_url;
+  if (!mediaUrl) return false;
+
+  // 2. Data URLs o Blob URLs locales
+  if (mediaUrl.startsWith('data:') || mediaUrl.startsWith('blob:')) {
+    triggerBrowserDownload(mediaUrl, fileName);
+    return true;
+  }
+
+  // 3. URLs remotas (Supabase Storage / HTTPS): convertir a Blob local para forzar descarga real en móvil
+  try {
+    const response = await fetch(mediaUrl);
+    if (!response.ok) throw new Error('Respuesta de red inválida');
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    triggerBrowserDownload(blobUrl, fileName);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+    return true;
+  } catch {
+    // Fallback nativo de Supabase Storage con cabecera Content-Disposition
+    const sep = mediaUrl.includes('?') ? '&' : '?';
+    const fallbackUrl = mediaUrl.includes('supabase.co')
+      ? `${mediaUrl}${sep}download=${encodeURIComponent(fileName)}`
+      : mediaUrl;
+    window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+}

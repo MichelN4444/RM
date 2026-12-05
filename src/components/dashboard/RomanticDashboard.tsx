@@ -10,11 +10,12 @@ import {
   BookHeart,
   MessageCircleHeart,
   KeyRound,
-  ShieldCheck,
   Copy,
   Check,
   Gift,
   Lock,
+  ArrowRight,
+  UserPlus,
 } from 'lucide-react';
 import { LiveTimeCounters } from './LiveTimeCounters';
 import { FlashbackEngineBanner } from './FlashbackEngineBanner';
@@ -24,6 +25,7 @@ import { TimelineMemoriesModule } from './TimelineMemoriesModule';
 import { CoupleDossierModule } from './CoupleDossierModule';
 import { WeeklyCheckinModule } from './WeeklyCheckinModule';
 import { AdventCalendarModule } from '@/components/advent/AdventCalendarModule';
+import { formatDisplayName } from '@/lib/utils';
 import type { CoupleSpaceContext } from '@/types/database';
 
 type ActiveModuleTab =
@@ -61,75 +63,99 @@ export function RomanticDashboard({
     }
   }, []);
 
-  const partnerName = context.partnerUser?.full_name || 'Tu Pareja';
-  const myName = context.currentUser.full_name;
+  const partnerName = context.partnerUser
+    ? formatDisplayName(context.partnerUser.full_name)
+    : 'Tu Pareja';
+  const myName = formatDisplayName(context.currentUser.full_name);
   const todayDayNumber = Math.min(24, now.getDate());
+  const isCoupleLinked = Boolean(context.partnerUser);
 
   const handleCopyInvite = async () => {
-    await navigator.clipboard.writeText(context.relationship.code_invite);
-    setCopiedInvite(true);
-    setTimeout(() => setCopiedInvite(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(context.relationship.code_invite);
+      }
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      // Silencioso en contextos HTTP sin portapapeles seguro
+    }
   };
 
   return (
-    <div className="min-h-dvh bg-[#FAF7F5] text-[#231917] pb-28">
-      {/* Top App Bar Móvil-First */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F5]/90 backdrop-blur-md border-b border-[#EFE6E2]">
-        <div className="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#8C4A52] text-[#FAF7F5] flex items-center justify-center shadow-xs">
+    <div className="min-h-dvh bg-[#FAF7F5] text-[#231917] pb-32">
+      {/* Top App Bar Limpia y Responsiva */}
+      <header className="sticky top-0 z-30 bg-[#FAF7F5]/88 backdrop-blur-xl border-b border-[#EFE6E2]/80">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <motion.div
+              whileTap={{ scale: 0.92 }}
+              onClick={() => setActiveTab('home')}
+              className="cursor-pointer w-10 h-10 shrink-0 rounded-2xl bg-[#8C4A52] text-[#FAF7F5] flex items-center justify-center shadow-sm shadow-[#8C4A52]/25"
+            >
               <Heart className="w-4 h-4 fill-current" />
-            </div>
-            <div>
-              <h1 className="text-base font-serif font-semibold leading-tight text-[#231917]">
+            </motion.div>
+
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-serif font-semibold leading-snug text-[#231917] truncate">
                 {context.relationship.title}
               </h1>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7D6C67]">
-                <ShieldCheck className="w-3 h-3 text-[#8C4A52]" />
-                <span>
-                  Tenant ID: {context.relationship.id.slice(0, 8)} · RLS Activo
+              <div className="flex items-center gap-1.5 text-[11px] text-[#7D6C67] mt-0.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isCoupleLinked ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+                  }`}
+                />
+                <span className="truncate">
+                  {isCoupleLinked
+                    ? 'Espacio privado sincronizado'
+                    : 'Esperando vínculo de pareja'}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
+          <div className="flex items-center gap-1.5 shrink-0">
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.95 }}
               onClick={handleCopyInvite}
-              title="Copiar código de invitación de pareja"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-[#E6DAD5] text-xs font-mono font-semibold text-[#8C4A52] shadow-2xs"
+              title="Copiar código de pareja"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-[#E6DAD5] text-[11px] font-mono font-semibold text-[#8C4A52] shadow-2xs whitespace-nowrap"
             >
               {copiedInvite ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span>Copiado</span>
                 </>
               ) : (
                 <>
-                  <KeyRound className="w-3.5 h-3.5" />
+                  <KeyRound className="w-3 h-3 shrink-0" />
                   <span>{context.relationship.code_invite}</span>
-                  <Copy className="w-3 h-3 text-[#9A8883]" />
+                  <Copy className="w-3 h-3 text-[#9A8883] hidden sm:inline shrink-0" />
                 </>
               )}
-            </button>
+            </motion.button>
 
-            <Link
-              href="/onboarding"
-              className="px-2.5 py-1.5 rounded-xl bg-[#F2EAE6] text-[#5C4B47] text-xs font-medium hover:bg-[#E8DCD6]"
-            >
-              Vínculo
-            </Link>
+            {!isCoupleLinked && (
+              <Link
+                href="/onboarding"
+                title="Vincular pareja"
+                className="p-2 rounded-xl bg-[#F2EAE6] text-[#5C4B47] hover:bg-[#E8DCD6] transition-colors shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+              </Link>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Contenedor Principal Mobile-First */}
-      <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
+      {/* Contenedor Principal Espacioso y Responsivo */}
+      <main className="max-w-lg mx-auto px-4 sm:px-6 pt-5 space-y-5">
         {!context.isConfigured && (
-          <div className="rounded-2xl bg-[#F5EFEA] border border-[#E2D4CE] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[#5C4B47]">
+          <div className="rounded-2xl bg-[#F5EFEA] border border-[#E2D4CE] px-4 py-3 flex items-center justify-between gap-2 text-xs text-[#5C4B47]">
             <span>
-              Vista interactiva activa · Conecta{' '}
+              Vista interactiva · Conecta{' '}
               <code className="font-mono text-[#8C4A52]">.env.local</code> con
               Supabase
             </span>
@@ -146,11 +172,11 @@ export function RomanticDashboard({
           {activeTab === 'home' && (
             <motion.div
               key="tab-home"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-4"
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+              className="space-y-5"
             >
               {/* 1. Contadores de Tiempo en Vivo + Próximo Hito */}
               <LiveTimeCounters
@@ -164,37 +190,59 @@ export function RomanticDashboard({
                 initialNowIso={initialNowIso}
               />
 
-              {/* 2. Acceso Destacado al Calendario de Adviento Estilo Noelli */}
-              <div
+              {/* 2. Tarjeta Destacada: Calendario de Adviento Estilo Noelli */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  delay: 0.1,
+                  type: 'spring',
+                  stiffness: 280,
+                  damping: 26,
+                }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.985 }}
                 onClick={() => setActiveTab('advent')}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && setActiveTab('advent')}
-                className="cursor-pointer rounded-3xl bg-[#F7F3EA] border border-[#DDD5C6] p-4 shadow-xs flex items-center justify-between gap-3 hover:border-[#2B4C3E]/50 transition-all"
+                className="cursor-pointer rounded-[28px] bg-[#F7F3EA] border border-[#DDD5C6] p-5 shadow-[0_10px_30px_-14px_rgba(43,76,62,0.18)] space-y-3.5 transition-shadow hover:shadow-md"
               >
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2B4C3E] text-[#F7F3EA] text-[10px] font-bold uppercase tracking-wider">
-                    <Gift className="w-3 h-3 text-rose-200" />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2B4C3E] text-[#F7F3EA] text-[10px] font-bold uppercase tracking-wider">
+                    <Gift className="w-3.5 h-3.5 text-rose-200" />
                     <span>Calendario de Adviento</span>
                   </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9383B]">
+                    <Lock className="w-3 h-3" />
+                    Candado diario
+                  </span>
+                </div>
+
+                <div>
                   <p
                     suppressHydrationWarning
-                    className="text-sm font-serif font-semibold text-[#2B4C3E] pt-0.5"
+                    className="text-base sm:text-lg font-serif font-semibold text-[#2B4C3E]"
                   >
                     Sorpresa del Día {todayDayNumber} lista para abrir
                   </p>
-                  <p className="text-[11px] text-[#5F6B62] flex items-center gap-1">
-                    <Lock className="w-3 h-3 text-[#A9383B]" />
-                    <span>
-                      Fotos, audios, videos, cartas, PDF y Spotify/iMusic · Días futuros bloqueados
-                    </span>
+                  <p className="text-xs text-[#5F6B62] mt-1 leading-relaxed">
+                    Agrega o descubre fotos, notas de voz, videos, cartas
+                    selladas, PDFs y música de Spotify o iMusic. Los días
+                    futuros permanecen bloqueados.
                   </p>
                 </div>
 
-                <span className="px-3.5 py-2.5 rounded-2xl bg-[#A9383B] text-white text-xs font-semibold shrink-0 shadow-xs">
-                  Ver días
-                </span>
-              </div>
+                <div className="pt-1 flex items-center justify-between">
+                  <span className="text-[11px] font-medium text-[#2B4C3E]/80">
+                    Para {partnerName} y para ti
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#A9383B] text-white text-xs font-semibold shadow-xs">
+                    <span>Abrir Adviento</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </motion.div>
 
               {/* 3. Motor "Un Día Como Hoy" (Flashback Engine) */}
               <FlashbackEngineBanner flashbacks={context.flashbacks} />
@@ -205,29 +253,49 @@ export function RomanticDashboard({
                 partnerUser={context.partnerUser}
               />
 
-              {/* 5. Acceso Rápido al Check-in Semanal */}
-              <div
+              {/* 5. Tarjeta Espaciosa de Check-in Semanal */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  delay: 0.18,
+                  type: 'spring',
+                  stiffness: 280,
+                  damping: 26,
+                }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.985 }}
                 onClick={() => setActiveTab('checkin')}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && setActiveTab('checkin')}
-                className="cursor-pointer rounded-3xl bg-white p-4 border border-[#EFE6E2] shadow-xs flex items-center justify-between gap-3 hover:border-[#8C4A52]/40 transition-all"
+                className="cursor-pointer rounded-[28px] bg-white p-5 border border-[#EFE6E2] shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] space-y-3 transition-colors hover:border-[#8C4A52]/35"
               >
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C4A52] bg-[#F5EFEA] px-2.5 py-0.5 rounded-full">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C4A52] bg-[#F5EFEA] px-3 py-1 rounded-full">
                     Pregunta Semanal para Conectar
                   </span>
-                  <p className="text-xs font-serif font-semibold text-[#231917] line-clamp-2 pt-0.5">
-                    “{context.currentPrompt.prompt_text}”
-                  </p>
+                  <MessageCircleHeart className="w-4 h-4 text-[#8C4A52]" />
                 </div>
-                <span className="px-3 py-2 rounded-xl bg-[#8C4A52] text-white text-xs font-semibold shrink-0">
-                  Responder
-                </span>
-              </div>
+
+                <p className="text-sm sm:text-base font-serif font-semibold text-[#231917] leading-relaxed">
+                  “{context.currentPrompt.prompt_text}”
+                </p>
+
+                <div className="pt-1 flex items-center justify-between text-xs">
+                  <span className="text-[#7D6C67]">
+                    Se revela cuando ambos respondan
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#8C4A52] text-white font-semibold shadow-xs">
+                    <span>Responder</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </motion.div>
 
               {/* 6. Feed Inicial de Línea del Tiempo */}
               <TimelineMemoriesModule
+                relationshipId={context.relationship.id}
                 initialMemories={context.memories}
                 compactFeedMode
                 onViewAll={() => setActiveTab('memories')}
@@ -238,10 +306,10 @@ export function RomanticDashboard({
           {activeTab === 'advent' && (
             <motion.div
               key="tab-advent"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
             >
               <AdventCalendarModule
                 initialMyCalendar={context.myAdventCalendar}
@@ -257,10 +325,10 @@ export function RomanticDashboard({
           {activeTab === 'calendar' && (
             <motion.div
               key="tab-calendar"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
             >
               <CalendarDatesModule
                 relationshipId={context.relationship.id}
@@ -273,24 +341,28 @@ export function RomanticDashboard({
           {activeTab === 'memories' && (
             <motion.div
               key="tab-memories"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
             >
-              <TimelineMemoriesModule initialMemories={context.memories} />
+              <TimelineMemoriesModule
+                relationshipId={context.relationship.id}
+                initialMemories={context.memories}
+              />
             </motion.div>
           )}
 
           {activeTab === 'dossier' && (
             <motion.div
               key="tab-dossier"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
             >
               <CoupleDossierModule
+                relationshipId={context.relationship.id}
                 currentUser={context.currentUser}
                 partnerUser={context.partnerUser}
               />
@@ -300,10 +372,10 @@ export function RomanticDashboard({
           {activeTab === 'checkin' && (
             <motion.div
               key="tab-checkin"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
             >
               <WeeklyCheckinModule
                 relationshipId={context.relationship.id}
@@ -321,12 +393,17 @@ export function RomanticDashboard({
         </AnimatePresence>
       </main>
 
-      {/* Barra de Navegación Inferior Táctil (PWA Standalone Dock con Adviento) */}
+      {/* Menú Inferior Flotante Tipo Cápsula (Floating Glassmorphic Dock) */}
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EFE6E2] pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-4 inset-x-0 z-40 px-3 sm:px-6 pb-[env(safe-area-inset-bottom)] pointer-events-none"
       >
-        <div className="max-w-md mx-auto px-2 py-2 grid grid-cols-6 gap-0.5">
+        <motion.div
+          initial={{ y: 36, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+          className="pointer-events-auto max-w-md mx-auto p-1.5 rounded-[28px] bg-white/88 backdrop-blur-xl border border-[#E5D8D2]/90 shadow-[0_18px_45px_-8px_rgba(58,28,33,0.24)] ring-1 ring-white/80 grid grid-cols-6 gap-1"
+        >
           {(
             [
               ['home', 'Inicio', Heart],
@@ -343,33 +420,51 @@ export function RomanticDashboard({
           ).map(([tabKey, label, Icon]) => {
             const isActive = activeTab === tabKey;
             const isAdvent = tabKey === 'advent';
+
             return (
-              <button
+              <motion.button
                 key={tabKey}
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => setActiveTab(tabKey)}
-                className={`py-1.5 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all ${
+                className={`relative py-2 px-1 rounded-[22px] flex flex-col items-center justify-center gap-1 transition-colors ${
                   isActive
-                    ? isAdvent
-                      ? 'text-[#2B4C3E] font-semibold bg-[#2B4C3E]/10'
-                      : 'text-[#8C4A52] font-semibold bg-[#8C4A52]/8'
-                    : 'text-[#7D6C67] hover:text-[#3D2F2C]'
+                    ? 'text-white font-semibold'
+                    : 'text-[#74635E] hover:text-[#231917]'
                 }`}
               >
-                <Icon
-                  className={`w-4 h-4 ${
-                    isActive
-                      ? isAdvent
-                        ? 'text-[#A9383B] stroke-[2.4]'
-                        : 'text-[#8C4A52] stroke-[2.4]'
-                      : ''
-                  }`}
-                />
-                <span className="text-[10px] leading-none">{label}</span>
-              </button>
+                {isActive && (
+                  <motion.span
+                    layoutId="floating-dock-pill"
+                    transition={{
+                      type: 'spring',
+                      stiffness: 420,
+                      damping: 32,
+                    }}
+                    className={`absolute inset-0 rounded-[22px] shadow-sm ${
+                      isAdvent ? 'bg-[#2B4C3E]' : 'bg-[#8C4A52]'
+                    }`}
+                  />
+                )}
+
+                <motion.span
+                  animate={isActive ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                  className="relative z-10"
+                >
+                  <Icon
+                    className={`w-4 h-4 ${
+                      isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'
+                    }`}
+                  />
+                </motion.span>
+                <span className="relative z-10 text-[10px] leading-none tracking-tight">
+                  {label}
+                </span>
+              </motion.button>
             );
           })}
-        </div>
+        </motion.div>
       </nav>
     </div>
   );

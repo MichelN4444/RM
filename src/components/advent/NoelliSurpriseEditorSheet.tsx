@@ -88,7 +88,7 @@ export function NoelliSurpriseEditorSheet({
         const path = `${day.relationship_id}/advent/day-${day.day_number}/${Date.now()}_${safeName}`;
         const { error } = await supabase.storage
           .from('couple-media')
-          .upload(path, file, { upsert: true });
+          .upload(path, file, { upsert: false });
 
         if (!error) {
           const { data } = await supabase.storage

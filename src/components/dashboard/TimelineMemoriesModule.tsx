@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -12,18 +12,39 @@ import {
   Award,
   HeartHandshake,
   Camera,
+  ImagePlus,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Calendar,
 } from 'lucide-react';
+import {
+  createMemoryAction,
+  deleteMemoryAction,
+  toggleMemoryFavoriteAction,
+} from '@/app/actions/couple-actions';
+import { uploadCouplePhoto } from '@/lib/media-upload';
 import type { Memory, MemoryEntryType } from '@/types/database';
 
 interface TimelineMemoriesModuleProps {
+  relationshipId: string;
   initialMemories: Memory[];
   compactFeedMode?: boolean;
   onViewAll?: () => void;
 }
 
-const AVAILABLE_TAGS = ['todos', 'viajes', 'citas', 'aniversarios', 'crecimiento'];
+const FILTER_TAGS = ['todos', 'citas', 'viajes', 'aniversarios', 'crecimiento'];
+const SELECTABLE_TAGS = ['citas', 'viajes', 'aniversarios', 'crecimiento', 'favoritos'];
+
+interface SelectedPhotoDraft {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
 
 export function TimelineMemoriesModule({
+  relationshipId,
   initialMemories,
   compactFeedMode = false,
   onViewAll,
@@ -34,13 +55,29 @@ export function TimelineMemoriesModule({
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
   const [showUploader, setShowUploader] = useState<boolean>(false);
 
-  // Estado del formulario con barra de progreso optimizada para móvil
+  // Campos del formulario de nueva memoria ilustrada
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
+  const [memoryDate, setMemoryDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
   const [entryType, setEntryType] = useState<MemoryEntryType>('memory');
+  const [chosenTags, setChosenTags] = useState<string[]>(['citas']);
+  const [photoDrafts, setPhotoDrafts] = useState<SelectedPhotoDraft[]>([]);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadStatusText, setUploadStatusText] = useState<string>('');
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Visor Lightbox a pantalla completa para las fotos
+  const [lightbox, setLightbox] = useState<{
+    urls: string[];
+    index: number;
+    title: string;
+  } | null>(null);
+
+  const [, startTransition] = useTransition();
 
   const years = useMemo(() => {
     const set = new Set<string>();
@@ -62,65 +99,137 @@ export function TimelineMemoriesModule({
     return compactFeedMode ? list.slice(0, 3) : list;
   }, [memories, onlyFavorites, selectedYear, selectedTag, compactFeedMode]);
 
-  const toggleFavorite = (id: string) => {
-    setMemories((prev) =>
-      prev.map((m) =>
-        m.id === id ? { ...m, is_favorite: !m.is_favorite } : m
-      )
+  const handlePhotosPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const remainingSlots = Math.max(0, 6 - photoDrafts.length);
+    const accepted = files.slice(0, remainingSlots).map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+
+    setPhotoDrafts((prev) => [...prev, ...accepted]);
+    e.target.value = '';
+  };
+
+  const removeDraftPhoto = (id: string) => {
+    setPhotoDrafts((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const toggleChosenTag = (tag: string) => {
+    setChosenTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   };
 
-  const handleSimulatedUpload = (e: React.FormEvent) => {
+  const handlePublishMemory = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(10);
 
-    const step1 = setTimeout(() => setUploadProgress(55), 250);
-    const step2 = setTimeout(() => setUploadProgress(88), 500);
-    const step3 = setTimeout(() => {
-      setUploadProgress(100);
-      const newMemory: Memory = {
-        id: `mem-${Date.now()}`,
-        relationship_id: 'rel-demo-8f92a1',
-        title: title.trim() || 'Nuevo recuerdo en nuestra historia',
-        description: description.trim(),
-        memory_date: new Date().toISOString().slice(0, 10),
-        media_urls: [],
-        tags: [entryType === 'resilience' ? 'crecimiento' : 'citas'],
-        location: location.trim() || null,
-        entry_type: entryType,
-        is_favorite: true,
-        created_by: null,
-        created_at: new Date().toISOString(),
-      };
-      setMemories((prev) => [newMemory, ...prev]);
+    const uploadedUrls: string[] = [];
+
+    if (photoDrafts.length > 0) {
+      for (let i = 0; i < photoDrafts.length; i++) {
+        setUploadStatusText(
+          `Optimizando y subiendo foto ${i + 1} de ${photoDrafts.length}...`
+        );
+        const res = await uploadCouplePhoto({
+          file: photoDrafts[i].file,
+          relationshipId,
+          folder: 'memories',
+        });
+
+        if (!res.ok || !res.url) {
+          setFormError(
+            res.error || 'No se pudo subir una de las imágenes. Intenta de nuevo.'
+          );
+          setIsUploading(false);
+          setUploadProgress(0);
+          return;
+        }
+
+        uploadedUrls.push(res.url);
+        setUploadProgress(
+          Math.round(15 + ((i + 1) / photoDrafts.length) * 70)
+        );
+      }
+    } else {
+      setUploadProgress(65);
+    }
+
+    setUploadStatusText('Guardando en su línea del tiempo...');
+
+    const saveRes = await createMemoryAction({
+      relationshipId,
+      title,
+      description,
+      memoryDate,
+      mediaUrls: uploadedUrls,
+      tags: chosenTags.length > 0 ? chosenTags : ['citas'],
+      location,
+      entryType,
+      isFavorite: true,
+    });
+
+    if (!saveRes.ok || !saveRes.memory) {
+      setFormError(saveRes.error || 'Error al guardar la memoria.');
       setIsUploading(false);
       setUploadProgress(0);
-      setShowUploader(false);
-      setTitle('');
-      setDescription('');
-      setLocation('');
-    }, 800);
+      return;
+    }
 
-    return () => {
-      clearTimeout(step1);
-      clearTimeout(step2);
-      clearTimeout(step3);
-    };
+    setUploadProgress(100);
+    photoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
+
+    setMemories((prev) => [saveRes.memory!, ...prev]);
+    setIsUploading(false);
+    setUploadProgress(0);
+    setUploadStatusText('');
+    setShowUploader(false);
+    setTitle('');
+    setDescription('');
+    setLocation('');
+    setPhotoDrafts([]);
+  };
+
+  const handleToggleFavorite = (item: Memory) => {
+    const nextFav = !item.is_favorite;
+    setMemories((prev) =>
+      prev.map((m) => (m.id === item.id ? { ...m, is_favorite: nextFav } : m))
+    );
+
+    startTransition(async () => {
+      await toggleMemoryFavoriteAction(item.id, nextFav);
+    });
+  };
+
+  const handleDeleteMemory = (id: string) => {
+    setMemories((prev) => prev.filter((m) => m.id !== id));
+    startTransition(async () => {
+      await deleteMemoryAction(id);
+    });
   };
 
   return (
     <section className="space-y-4">
       {/* Cabecera de Línea del Tiempo */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-serif font-semibold text-[#231917]">
+          <h2 className="text-base sm:text-lg font-serif font-semibold text-[#231917]">
             {compactFeedMode
               ? 'Línea del Tiempo Reciente'
-              : 'Galería de Memorias y Línea del Tiempo'}
+              : 'Álbum de Memorias y Línea del Tiempo'}
           </h2>
-          <p className="text-xs text-[#7D6C67]">
-            Recuerdos, hitos alcanzados y días difíciles superados en equipo
+          <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
+            Fotografías, relatos, hitos alcanzados y días superados juntos
           </p>
         </div>
 
@@ -128,38 +237,40 @@ export function TimelineMemoriesModule({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-semibold text-[#8C4A52] hover:underline"
+            className="text-xs font-semibold text-[#8C4A52] hover:underline shrink-0 pt-1"
           >
-            Ver todo →
+            Ver álbum →
           </button>
         ) : (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.95 }}
             onClick={() => setShowUploader((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-medium shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nueva memoria</span>
-          </button>
+            <span>Subir memoria</span>
+          </motion.button>
         )}
       </div>
 
-      {/* Formulario de Subida con Barra de Progreso Optimizada */}
+      {/* Formulario de Subida con Galería Múltiple y Compresión Automática */}
       <AnimatePresence>
         {showUploader && !compactFeedMode && (
           <motion.form
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            onSubmit={handleSimulatedUpload}
-            className="rounded-3xl bg-white p-5 border border-[#EFE6E2] shadow-xs space-y-3.5 overflow-hidden"
+            initial={{ opacity: 0, y: -8, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: 'auto' }}
+            exit={{ opacity: 0, y: -8, height: 0 }}
+            onSubmit={handlePublishMemory}
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-sm space-y-4 overflow-hidden"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#8C4A52] flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#8C4A52] flex items-center gap-1.5">
                 <Camera className="w-4 h-4" />
-                Agregar a Nuestra Línea del Tiempo
+                Nueva memoria ilustrada
               </span>
-              <div className="flex gap-1">
+
+              <div className="flex flex-wrap gap-1">
                 {(
                   [
                     ['memory', 'Recuerdo'],
@@ -171,7 +282,7 @@ export function TimelineMemoriesModule({
                     key={type}
                     type="button"
                     onClick={() => setEntryType(type)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-medium ${
+                    className={`px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
                       entryType === type
                         ? 'bg-[#8C4A52] text-white'
                         : 'bg-[#FAF7F5] text-[#6E5D59]'
@@ -183,36 +294,150 @@ export function TimelineMemoriesModule({
               </div>
             </div>
 
+            {/* Selector de Fotografías Múltiples con Miniaturas */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-[#5C4B47]">
+                  Fotografías del momento (hasta 6 fotos)
+                </label>
+                <span className="text-[11px] text-[#8C4A52] font-medium">
+                  {photoDrafts.length}/6 seleccionadas
+                </span>
+              </div>
+
+              {photoDrafts.length > 0 && (
+                <div className="grid grid-cols-3 gap-2.5">
+                  {photoDrafts.map((draft) => (
+                    <div
+                      key={draft.id}
+                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] group"
+                    >
+                      <img
+                        src={draft.previewUrl}
+                        alt="Vista previa"
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeDraftPhoto(draft.id)}
+                        aria-label="Quitar foto"
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {photoDrafts.length < 6 && (
+                    <label className="cursor-pointer aspect-square rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F3EAE6] flex flex-col items-center justify-center gap-1 text-[#8C4A52] transition-colors">
+                      <Plus className="w-5 h-5" />
+                      <span className="text-[10px] font-semibold">Añadir más</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handlePhotosPicked}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+
+              {photoDrafts.length === 0 && (
+                <label className="cursor-pointer w-full py-6 px-4 rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F5ECE8] transition-colors flex flex-col items-center justify-center gap-1.5 text-center">
+                  <div className="w-10 h-10 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center">
+                    <ImagePlus className="w-5 h-5" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#8C4A52]">
+                    Toca para elegir fotos de tu galería o cámara
+                  </span>
+                  <span className="text-[11px] text-[#7D6C67]">
+                    Se optimizan automáticamente sin perder calidad
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handlePhotosPicked}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
             <input
               type="text"
               required
-              placeholder="Título del momento o hito..."
+              placeholder="Título del recuerdo (ej. Nuestra primera salida por café)..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
             />
 
             <textarea
-              rows={2}
-              required
-              placeholder="Escribe la historia detrás de este momento..."
+              rows={3}
+              placeholder="Escribe la historia o lo que sintieron ese día..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
             />
 
-            <input
-              type="text"
-              placeholder="Lugar (ej. Oaxaca, Café Botánico)..."
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="relative">
+                <Calendar className="w-4 h-4 text-[#8C4A52] absolute left-3.5 top-3" />
+                <input
+                  type="date"
+                  required
+                  value={memoryDate}
+                  onChange={(e) => setMemoryDate(e.target.value)}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                />
+              </div>
+
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-[#8C4A52] absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="Lugar (ej. Coyoacán, Café...)"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                />
+              </div>
+            </div>
+
+            {/* Etiquetas seleccionables */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SELECTABLE_TAGS.map((tag) => {
+                const active = chosenTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleChosenTag(tag)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                      active
+                        ? 'bg-[#8C4A52]/12 text-[#8C4A52] border-[#8C4A52]'
+                        : 'bg-[#FAF7F5] text-[#6E5D59] border-[#E6DAD5]'
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
+            </div>
+
+            {formError && (
+              <p className="text-xs text-rose-700 bg-rose-50 p-3 rounded-xl border border-rose-200">
+                {formError}
+              </p>
+            )}
 
             {isUploading && (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex justify-between text-[11px] text-[#8C4A52] font-medium">
-                  <span>Optimizando multimedia desde teléfono...</span>
+                  <span>{uploadStatusText || 'Subiendo fotografías...'}</span>
                   <span>{uploadProgress}%</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-[#F2EAE6] overflow-hidden">
@@ -227,11 +452,13 @@ export function TimelineMemoriesModule({
             <button
               type="submit"
               disabled={isUploading}
-              className="w-full py-3 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="w-full py-3.5 rounded-2xl bg-[#8C4A52] hover:bg-[#773B43] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
             >
               <UploadCloud className="w-4 h-4" />
               <span>
-                {isUploading ? 'Guardando...' : 'Publicar en Línea del Tiempo'}
+                {isUploading
+                  ? 'Publicando recuerdo...'
+                  : 'Guardar en Nuestra Línea del Tiempo'}
               </span>
             </button>
           </motion.form>
@@ -239,16 +466,16 @@ export function TimelineMemoriesModule({
       </AnimatePresence>
 
       {/* Filtros por etiquetas, año y favoritos (solo en vista completa) */}
-      {!compactFeedMode && (
+      {!compactFeedMode && memories.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {AVAILABLE_TAGS.map((tag) => (
+          {FILTER_TAGS.map((tag) => (
             <button
               key={tag}
               type="button"
               onClick={() => setSelectedTag(tag)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                 selectedTag === tag
-                  ? 'bg-[#8C4A52] text-white'
+                  ? 'bg-[#8C4A52] text-white shadow-2xs'
                   : 'bg-white text-[#5C4B47] border border-[#E6DAD5]'
               }`}
             >
@@ -277,7 +504,7 @@ export function TimelineMemoriesModule({
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
             aria-label="Filtrar por año"
-            className="ml-auto px-2.5 py-1.5 rounded-full text-xs bg-white border border-[#E6DAD5] text-[#5C4B47]"
+            className="ml-auto px-3 py-1.5 rounded-full text-xs bg-white border border-[#E6DAD5] text-[#5C4B47]"
           >
             {years.map((y) => (
               <option key={y} value={y}>
@@ -288,114 +515,311 @@ export function TimelineMemoriesModule({
         </div>
       )}
 
-      {/* Línea del Tiempo Continua */}
-      <div className="relative pl-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E5D3CB] space-y-4">
-        {filteredMemories.map((item) => {
-          const isResilience = item.entry_type === 'resilience';
-          const isMilestone = item.entry_type === 'milestone';
+      {/* Estado vacío ilustrado cuando aún no hay memorias */}
+      {filteredMemories.length === 0 ? (
+        <div className="rounded-[28px] bg-white p-6 border border-[#EFE6E2] text-center space-y-3 shadow-2xs">
+          <div className="w-12 h-12 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center mx-auto">
+            <ImagePlus className="w-6 h-6" />
+          </div>
+          <div>
+            <p className="text-sm font-serif font-semibold text-[#231917]">
+              Comiencen su álbum ilustrado juntos
+            </p>
+            <p className="text-xs text-[#7D6C67] mt-1 max-w-xs mx-auto leading-relaxed">
+              Suban las fotos de sus salidas, viajes y momentos favoritos para
+              darle vida a su línea del tiempo.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (compactFeedMode && onViewAll) {
+                onViewAll();
+              } else {
+                setShowUploader(true);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Subir nuestra primera foto</span>
+          </button>
+        </div>
+      ) : (
+        /* Línea del Tiempo Continua Ilustrada */
+        <div className="relative pl-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E5D3CB] space-y-4">
+          {filteredMemories.map((item) => {
+            const isResilience = item.entry_type === 'resilience';
+            const isMilestone = item.entry_type === 'milestone';
+            const photos = item.media_urls || [];
 
-          return (
-            <motion.article
-              key={item.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="relative rounded-3xl bg-white p-4 border border-[#EFE6E2] shadow-xs"
-            >
-              {/* Nodo circular en la línea del tiempo */}
-              <span
-                className={`absolute -left-[19px] top-5 w-3.5 h-3.5 rounded-full border-2 border-[#FAF7F5] ${
-                  isResilience
-                    ? 'bg-amber-600'
-                    : isMilestone
-                    ? 'bg-emerald-600'
-                    : 'bg-[#8C4A52]'
-                }`}
-              />
+            return (
+              <motion.article
+                key={item.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="relative rounded-[26px] bg-white p-4 sm:p-5 border border-[#EFE6E2] shadow-[0_8px_26px_-14px_rgba(35,25,23,0.1)]"
+              >
+                {/* Nodo circular en la línea del tiempo */}
+                <span
+                  className={`absolute -left-[19px] top-6 w-3.5 h-3.5 rounded-full border-2 border-[#FAF7F5] ${
+                    isResilience
+                      ? 'bg-amber-600'
+                      : isMilestone
+                      ? 'bg-emerald-600'
+                      : 'bg-[#8C4A52]'
+                  }`}
+                />
 
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D6C67]">
-                <div className="flex items-center gap-1.5">
-                  {isResilience ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-medium">
-                      <HeartHandshake className="w-3 h-3" />
-                      Día difícil superado
-                    </span>
-                  ) : isMilestone ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-medium">
-                      <Award className="w-3 h-3" />
-                      Hito de pareja
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52] font-medium">
-                      <Sparkles className="w-3 h-3" />
-                      Memoria
-                    </span>
-                  )}
-                  <span>{item.memory_date}</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D6C67]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isResilience ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-medium">
+                        <HeartHandshake className="w-3 h-3" />
+                        Superación
+                      </span>
+                    ) : isMilestone ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-medium">
+                        <Award className="w-3 h-3" />
+                        Hito
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52] font-medium">
+                        <Sparkles className="w-3 h-3" />
+                        Memoria
+                      </span>
+                    )}
+                    <span>{item.memory_date}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFavorite(item)}
+                      aria-label="Marcar como favorito"
+                      className="text-[#8C4A52] p-1.5 rounded-full hover:bg-[#FAF7F5]"
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${
+                          item.is_favorite ? 'fill-[#8C4A52]' : 'text-[#BDA8A2]'
+                        }`}
+                      />
+                    </button>
+                    {!compactFeedMode && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMemory(item.id)}
+                        aria-label="Eliminar memoria"
+                        className="text-[#B8A5A0] hover:text-rose-700 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => toggleFavorite(item.id)}
-                  aria-label="Marcar como favorito"
-                  className="text-[#8C4A52] p-1"
-                >
-                  <Heart
-                    className={`w-4 h-4 ${
-                      item.is_favorite ? 'fill-[#8C4A52]' : 'text-[#BDA8A2]'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <h3 className="text-sm font-serif font-semibold text-[#231917] mt-1.5">
-                {item.title}
-              </h3>
-
-              {item.description && (
-                <p className="text-xs text-[#5C4B47] mt-1 leading-relaxed">
-                  {item.description}
-                </p>
-              )}
-
-              {item.media_urls && item.media_urls.length > 0 && (
-                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                  {item.media_urls.map((url, idx) => (
+                {/* Galería Visual Adaptativa según el número de fotos */}
+                {photos.length === 1 && (
+                  <div
+                    onClick={() =>
+                      setLightbox({ urls: photos, index: 0, title: item.title })
+                    }
+                    className="cursor-pointer mt-3 rounded-2xl overflow-hidden border border-[#EFE6E2]"
+                  >
                     <img
-                      key={idx}
-                      src={url}
+                      src={photos[0]}
                       alt={item.title}
-                      className="h-36 w-full max-w-[240px] object-cover rounded-2xl border border-[#EFE6E2] shrink-0"
+                      className="w-full max-h-72 object-cover hover:scale-[1.02] transition-transform duration-300"
                     />
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#F5EFEA] text-[11px] text-[#7D6C67]">
-                {item.location ? (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-[#8C4A52]" />
-                    {item.location}
-                  </span>
-                ) : (
-                  <span />
+                  </div>
                 )}
 
-                <div className="flex items-center gap-1.5">
-                  {item.tags.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-0.5 text-[#8C4A52] font-medium"
+                {photos.length === 2 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {photos.map((url, idx) => (
+                      <div
+                        key={idx}
+                        onClick={() =>
+                          setLightbox({
+                            urls: photos,
+                            index: idx,
+                            title: item.title,
+                          })
+                        }
+                        className="cursor-pointer aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2]"
+                      >
+                        <img
+                          src={url}
+                          alt={`${item.title} ${idx + 1}`}
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-300"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {photos.length >= 3 && (
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <div
+                      onClick={() =>
+                        setLightbox({
+                          urls: photos,
+                          index: 0,
+                          title: item.title,
+                        })
+                      }
+                      className="cursor-pointer col-span-2 row-span-2 rounded-2xl overflow-hidden border border-[#EFE6E2]"
                     >
-                      <Tag className="w-2.5 h-2.5" />
-                      {t}
+                      <img
+                        src={photos[0]}
+                        alt={item.title}
+                        className="w-full h-full max-h-64 object-cover hover:scale-[1.02] transition-transform duration-300"
+                      />
+                    </div>
+                    {photos.slice(1, 3).map((url, idx) => {
+                      const realIdx = idx + 1;
+                      const extraCount = photos.length - 3;
+                      return (
+                        <div
+                          key={realIdx}
+                          onClick={() =>
+                            setLightbox({
+                              urls: photos,
+                              index: realIdx,
+                              title: item.title,
+                            })
+                          }
+                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2]"
+                        >
+                          <img
+                            src={url}
+                            alt={`${item.title} ${realIdx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          {idx === 1 && extraCount > 0 && (
+                            <div className="absolute inset-0 bg-black/50 text-white font-semibold text-sm flex items-center justify-center">
+                              +{extraCount}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <h3 className="text-sm sm:text-base font-serif font-semibold text-[#231917] mt-3">
+                  {item.title}
+                </h3>
+
+                {item.description && (
+                  <p className="text-xs sm:text-sm text-[#5C4B47] mt-1 leading-relaxed whitespace-pre-line">
+                    {item.description}
+                  </p>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#F5EFEA] text-[11px] text-[#7D6C67]">
+                  {item.location ? (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-[#8C4A52]" />
+                      {item.location}
                     </span>
-                  ))}
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(item.tags || []).map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-0.5 text-[#8C4A52] font-medium"
+                      >
+                        <Tag className="w-2.5 h-2.5" />
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </motion.article>
-          );
-        })}
-      </div>
+              </motion.article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Visor Lightbox a Pantalla Completa */}
+      <AnimatePresence>
+        {lightbox && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightbox(null)}
+            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+          >
+            <div className="w-full max-w-lg flex items-center justify-between text-white mb-3">
+              <span className="text-xs font-serif truncate pr-3">
+                {lightbox.title} ({lightbox.index + 1}/{lightbox.urls.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="p-2 rounded-full bg-white/15 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-lg flex items-center justify-center"
+            >
+              <img
+                src={lightbox.urls[lightbox.index]}
+                alt={lightbox.title}
+                className="max-h-[76dvh] w-auto rounded-2xl object-contain shadow-2xl"
+              />
+
+              {lightbox.urls.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              index:
+                                (prev.index - 1 + prev.urls.length) %
+                                prev.urls.length,
+                            }
+                          : null
+                      )
+                    }
+                    className="absolute left-2 p-2.5 rounded-full bg-black/55 text-white"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              index: (prev.index + 1) % prev.urls.length,
+                            }
+                          : null
+                      )
+                    }
+                    className="absolute right-2 p-2.5 rounded-full bg-black/55 text-white"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

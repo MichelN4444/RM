@@ -6,6 +6,20 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function formatDisplayName(rawName: string | null | undefined): string {
+  if (!rawName?.trim()) return 'Pareja';
+  return rawName
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+export function getFirstName(rawName: string | null | undefined): string {
+  const formatted = formatDisplayName(rawName);
+  return formatted.split(' ')[0] || formatted;
+}
+
 export interface ElapsedTimeBreakdown {
   totalDays: number;
   years: number;
@@ -224,8 +238,9 @@ export interface SmartRecommendation {
 export function generateSmartRecommendations(
   partner: Profile
 ): SmartRecommendation[] {
-  const prefs = partner.preferences;
+  const prefs = partner?.preferences;
   const recs: SmartRecommendation[] = [];
+  if (!prefs) return recs;
 
   if (prefs.wishlist_places?.length > 0) {
     const place = prefs.wishlist_places[0];
