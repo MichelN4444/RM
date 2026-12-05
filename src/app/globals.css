@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+:root {
+  --bg-linen: #faf7f5;
+  --text-espresso: #231917;
+  --accent-wine: #8c4a52;
+  --accent-rose: #d9a7ae;
+}
+
+html,
+body {
+  background-color: var(--bg-linen);
+  color: var(--text-espresso);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
