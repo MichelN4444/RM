@@ -1,6 +1,9 @@
 import type {
   AdventAttachment,
   AdventAttachmentType,
+  AdventColorPalette,
+  AdventDay,
+  AdventDoorStyle,
   MusicProvider,
 } from '@/types/database';
 
@@ -338,4 +341,145 @@ export async function downloadAdventAttachment(
     window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
     return true;
   }
+}
+
+export interface AdventThemeTokens {
+  id: Exclude<AdventColorPalette, 'auto'>;
+  name: string;
+  seasonBadge: string;
+  swatchHex: string;
+  boardBg: string;
+  boardBorder: string;
+  primaryBg: string;
+  primaryText: string;
+  accentBg: string;
+  mutedText: string;
+  lockedBg: string;
+  lockedBorder: string;
+  readyCardBg: string;
+  readyCardBorder: string;
+}
+
+export const ADVENT_THEME_PALETTES: Record<
+  Exclude<AdventColorPalette, 'auto'>,
+  AdventThemeTokens
+> = {
+  green: {
+    id: 'green',
+    name: 'Verde Bosque',
+    seasonBadge: 'Temporada Decembrina 🎄',
+    swatchHex: '#2B4C3E',
+    boardBg: 'bg-[#F7F3EA]',
+    boardBorder: 'border-[#DFD8CA]',
+    primaryBg: 'bg-[#2B4C3E]',
+    primaryText: 'text-[#2B4C3E]',
+    accentBg: 'bg-[#A9383B]',
+    mutedText: 'text-[#5F6C62]',
+    lockedBg: 'bg-[#ECE8DE]',
+    lockedBorder: 'border-[#DDD6C7]',
+    readyCardBg: 'bg-[#FBF8F1]',
+    readyCardBorder: 'border-[#C5D1C4]',
+  },
+  red: {
+    id: 'red',
+    name: 'Rojo Amor',
+    seasonBadge: 'Amor y Amistad ♥',
+    swatchHex: '#B83244',
+    boardBg: 'bg-[#FDF4F5]',
+    boardBorder: 'border-[#F2D5DA]',
+    primaryBg: 'bg-[#B83244]',
+    primaryText: 'text-[#8F2130]',
+    accentBg: 'bg-[#D94B5E]',
+    mutedText: 'text-[#7D4B53]',
+    lockedBg: 'bg-[#F6E6E9]',
+    lockedBorder: 'border-[#EAD0D5]',
+    readyCardBg: 'bg-[#FFF9FA]',
+    readyCardBorder: 'border-[#E8B8C1]',
+  },
+  wine: {
+    id: 'wine',
+    name: 'Vino Íntimo',
+    seasonBadge: 'Romance Clásico 🍷',
+    swatchHex: '#6E2E3A',
+    boardBg: 'bg-[#FAF3F4]',
+    boardBorder: 'border-[#E6D2D6]',
+    primaryBg: 'bg-[#6E2E3A]',
+    primaryText: 'text-[#5C232E]',
+    accentBg: 'bg-[#8C4A52]',
+    mutedText: 'text-[#73555B]',
+    lockedBg: 'bg-[#EFE5E7]',
+    lockedBorder: 'border-[#DFCDD1]',
+    readyCardBg: 'bg-[#FFF9FA]',
+    readyCardBorder: 'border-[#D8B9BF]',
+  },
+  blue: {
+    id: 'blue',
+    name: 'Azul Noche',
+    seasonBadge: 'Cielo Estrellado ✨',
+    swatchHex: '#27486B',
+    boardBg: 'bg-[#F2F6FB]',
+    boardBorder: 'border-[#D2DFEE]',
+    primaryBg: 'bg-[#27486B]',
+    primaryText: 'text-[#213E5E]',
+    accentBg: 'bg-[#3C6E9E]',
+    mutedText: 'text-[#536980]',
+    lockedBg: 'bg-[#E5EDF6]',
+    lockedBorder: 'border-[#CFDCEB]',
+    readyCardBg: 'bg-[#F9FBFE]',
+    readyCardBorder: 'border-[#B8CCE3]',
+  },
+  yellow: {
+    id: 'yellow',
+    name: 'Amarillo Miel',
+    seasonBadge: 'Días de Sol ☀️',
+    swatchHex: '#B57D1E',
+    boardBg: 'bg-[#FDF8EC]',
+    boardBorder: 'border-[#EDE0BE]',
+    primaryBg: 'bg-[#8A5D14]',
+    primaryText: 'text-[#6E490D]',
+    accentBg: 'bg-[#C78A24]',
+    mutedText: 'text-[#7A6643]',
+    lockedBg: 'bg-[#F4EDDA]',
+    lockedBorder: 'border-[#E5D8B8]',
+    readyCardBg: 'bg-[#FFFCF4]',
+    readyCardBorder: 'border-[#DEC995]',
+  },
+};
+
+export function resolveAdventTheme(
+  palette: AdventColorPalette | undefined,
+  date: Date = new Date()
+): AdventThemeTokens {
+  if (palette && palette !== 'auto' && ADVENT_THEME_PALETTES[palette]) {
+    return ADVENT_THEME_PALETTES[palette];
+  }
+
+  const month = date.getMonth(); // 0 = Ene, 1 = Feb, 11 = Dic
+  if (month === 11) return ADVENT_THEME_PALETTES.green; // Diciembre
+  if (month === 1) return ADVENT_THEME_PALETTES.red; // Febrero
+  if (month >= 2 && month <= 4) return ADVENT_THEME_PALETTES.yellow; // Primavera
+  if (month >= 5 && month <= 7) return ADVENT_THEME_PALETTES.blue; // Verano
+  return ADVENT_THEME_PALETTES.wine; // Otoño / Enero
+}
+
+export type SingleCapsuleShape = 'gift' | 'envelope' | 'box' | 'door';
+
+export function resolveCapsuleShape(
+  day: AdventDay,
+  doorStyle: AdventDoorStyle = 'mixed'
+): SingleCapsuleShape {
+  if (doorStyle === 'gifts') return 'gift';
+  if (doorStyle === 'envelopes') return 'envelope';
+  if (doorStyle === 'boxes') return 'box';
+  if (doorStyle === 'doors') return 'door';
+
+  // Estilo Mixto Dinámico: alterna según contenido o número de día
+  if (day.attachments.some((a) => a.type === 'letter')) return 'envelope';
+  if (day.attachments.some((a) => a.type === 'gift')) return 'gift';
+
+  const mod = day.day_number % 4;
+  if (mod === 1) return 'gift';
+  if (mod === 2) return 'envelope';
+  if (mod === 3) return 'box';
+  return 'door';
 }

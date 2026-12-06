@@ -16,15 +16,30 @@ import {
   Image as ImageIcon,
   Video,
   ShieldAlert,
+  Palette,
+  Package,
+  DoorOpen,
 } from 'lucide-react';
-import { evaluateAdventDoorLock } from '@/lib/advent-utils';
+import {
+  ADVENT_THEME_PALETTES,
+  evaluateAdventDoorLock,
+  resolveAdventTheme,
+  resolveCapsuleShape,
+  type SingleCapsuleShape,
+} from '@/lib/advent-utils';
 import {
   openAdventDaySurpriseAction,
   saveAdventDaySurpriseAction,
+  updateAdventThemeAction,
 } from '@/app/actions/couple-actions';
 import { NoelliSurpriseEditorSheet } from './NoelliSurpriseEditorSheet';
 import { AdventSurpriseRevealModal } from './AdventSurpriseRevealModal';
-import type { AdventCalendar, AdventDay } from '@/types/database';
+import type {
+  AdventCalendar,
+  AdventColorPalette,
+  AdventDay,
+  AdventDoorStyle,
+} from '@/types/database';
 
 interface AdventCalendarModuleProps {
   initialMyCalendar: AdventCalendar;
@@ -37,6 +52,27 @@ interface AdventCalendarModuleProps {
 
 const STORAGE_KEY_MY_CAL = 'nh_my_advent_calendar_v1';
 const STORAGE_KEY_PARTNER_OPENED = 'nh_partner_opened_days_v1';
+
+const PALETTE_SWATCHES: {
+  id: AdventColorPalette;
+  label: string;
+  hex: string;
+}[] = [
+  { id: 'auto', label: 'Automático', hex: 'linear-gradient(135deg,#2B4C3E,#B83244)' },
+  { id: 'green', label: 'Verde', hex: ADVENT_THEME_PALETTES.green.swatchHex },
+  { id: 'red', label: 'Rojo', hex: ADVENT_THEME_PALETTES.red.swatchHex },
+  { id: 'wine', label: 'Vino', hex: ADVENT_THEME_PALETTES.wine.swatchHex },
+  { id: 'blue', label: 'Azul', hex: ADVENT_THEME_PALETTES.blue.swatchHex },
+  { id: 'yellow', label: 'Amarillo', hex: ADVENT_THEME_PALETTES.yellow.swatchHex },
+];
+
+const DOOR_STYLE_OPTIONS: { id: AdventDoorStyle; label: string }[] = [
+  { id: 'mixed', label: 'Mixto Dinámico' },
+  { id: 'gifts', label: 'Regalos' },
+  { id: 'envelopes', label: 'Cartas' },
+  { id: 'boxes', label: 'Cajas' },
+  { id: 'doors', label: 'Puertas' },
+];
 
 export function AdventCalendarModule({
   initialMyCalendar,
@@ -52,6 +88,7 @@ export function AdventCalendarModule({
   );
   const [simulatePartnerLockInCreator, setSimulatePartnerLockInCreator] =
     useState(false);
+  const [showThemePanel, setShowThemePanel] = useState(false);
 
   const [myCalendar, setMyCalendar] =
     useState<AdventCalendar>(initialMyCalendar);
@@ -60,6 +97,14 @@ export function AdventCalendarModule({
   );
 
   const [editingDay, setEditingDay] = useState<AdventDay | null>(null);
+
+  // Estado de animación teatral de apertura antes de mostrar el modal
+  const [openingCeremony, setOpeningCeremony] = useState<{
+    day: AdventDay;
+    senderName: string;
+    shape: SingleCapsuleShape;
+  } | null>(null);
+
   const [revealingDay, setRevealingDay] = useState<{
     day: AdventDay;
     senderName: string;
@@ -73,7 +118,6 @@ export function AdventCalendarModule({
   const [shakenDay, setShakenDay] = useState<number | null>(null);
   const [, startTransition] = useTransition();
 
-  // Hidratar sorpresas guardadas localmente solo cuando se está en Modo Demo sin Supabase
   useEffect(() => {
     setNow(new Date());
     if (!isDemoMode) return;
@@ -101,21 +145,54 @@ export function AdventCalendarModule({
     } catch {
       // Ignorar errores de almacenamiento privado
     }
-  }, []);
+  }, [isDemoMode]);
 
   const activeCalendar =
     perspective === 'recipient' ? partnerCalendar : myCalendar;
 
-  // En modo receptor (o si el creador activa "Simular vista bloqueada"), los días futuros están 100% bloqueados
+  const selectedPalette: AdventColorPalette =
+    activeCalendar.color_palette || 'auto';
+  const selectedDoorStyle: AdventDoorStyle =
+    activeCalendar.door_style || 'mixed';
+  const theme = resolveAdventTheme(selectedPalette, now);
+
   const isViewerRestrictedByDate =
     perspective === 'recipient' || simulatePartnerLockInCreator;
 
   const readyCountMyCal = myCalendar.days.filter((d) => d.is_ready).length;
   const unlockedCountPartnerCal = partnerCalendar.days.filter(
-    (d) => !evaluateAdventDoorLock(d.unlock_date, now, false, true).isLockedForRecipient
+    (d) =>
+      !evaluateAdventDoorLock(d.unlock_date, now, false, true)
+        .isLockedForRecipient
   ).length;
 
-  const handleDoorTap = (day: AdventDay) => {
+  const handleUpdateTheme = (
+    nextPalette: AdventColorPalette,
+    nextStyle: AdventDoorStyle
+  ) => {
+    const updater = (cal: AdventCalendar): AdventCalendar => ({
+      ...cal,
+      color_palette: nextPalette,
+      door_style: nextStyle,
+    });
+
+    if (perspective === 'creator') {
+      const updated = updater(myCalendar);
+      setMyCalendar(updated);
+      startTransition(async () => {
+        await updateAdventThemeAction({
+          calendarId: updated.id,
+          colorPalette: nextPalette,
+          doorStyle: nextStyle,
+        });
+      });
+    } else {
+      const updated = updater(partnerCalendar);
+      setPartnerCalendar(updated);
+    }
+  };
+
+  const handleDoorTap = (day: AdventDay, shape: SingleCapsuleShape) => {
     const lockEval = evaluateAdventDoorLock(
       day.unlock_date,
       new Date(),
@@ -143,9 +220,14 @@ export function AdventCalendarModule({
       return;
     }
 
-    // 3. MODO RECEPTOR (DÍA DESBLOQUEADO): Revelar sorpresa y registrar apertura
+    // 3. MODO RECEPTOR: Reproducir animación teatral de apertura según forma (Regalo, Carta, Caja o Puerta)
     const sender = perspective === 'recipient' ? partnerName : myName;
-    setRevealingDay({ day, senderName: sender });
+    setOpeningCeremony({ day, senderName: sender, shape });
+
+    setTimeout(() => {
+      setOpeningCeremony(null);
+      setRevealingDay({ day, senderName: sender });
+    }, 900);
 
     if (perspective === 'recipient' && !day.opened_at) {
       const stamp = new Date().toISOString();
@@ -192,7 +274,7 @@ export function AdventCalendarModule({
       try {
         localStorage.setItem(STORAGE_KEY_MY_CAL, JSON.stringify(nextCalendar));
       } catch {
-        // Ignorar cuota excedida si hay archivos muy grandes en memoria
+        // Ignorar
       }
     }
 
@@ -234,14 +316,14 @@ export function AdventCalendarModule({
             setLockedAttemptNotice(null);
           }}
           className={`relative py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-            perspective === 'recipient' ? 'text-[#F7F3EA]' : 'text-[#4E5C52]'
+            perspective === 'recipient' ? 'text-white' : 'text-[#4E5C52]'
           }`}
         >
           {perspective === 'recipient' && (
             <motion.span
               layoutId="advent-perspective-pill"
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="absolute inset-0 rounded-xl bg-[#2B4C3E] shadow-xs"
+              className={`absolute inset-0 rounded-xl ${theme.primaryBg} shadow-xs`}
             />
           )}
           <Gift className="w-3.5 h-3.5 relative z-10 shrink-0" />
@@ -263,39 +345,131 @@ export function AdventCalendarModule({
             <motion.span
               layoutId="advent-perspective-pill"
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="absolute inset-0 rounded-xl bg-[#A9383B] shadow-xs"
+              className={`absolute inset-0 rounded-xl ${theme.accentBg} shadow-xs`}
             />
           )}
           <PenLine className="w-3.5 h-3.5 relative z-10 shrink-0" />
-          <span className="relative z-10 truncate">Crear para {partnerName}</span>
+          <span className="relative z-10 truncate">
+            Crear para {partnerName}
+          </span>
         </button>
       </div>
 
-      {/* Tarjeta Hero Estilo Noelli (Crema, Pino Profundo y Carmesí) */}
-      <section className="rounded-3xl bg-[#F7F3EA] border border-[#DFD8CA] p-5 shadow-xs space-y-3">
+      {/* Tablero Principal Dinámico según Paleta / Temporada */}
+      <section
+        className={`rounded-[30px] ${theme.boardBg} border ${theme.boardBorder} p-5 transition-colors duration-300 shadow-xs space-y-4`}
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2B4C3E]/10 text-[#2B4C3E] text-[10px] font-bold uppercase tracking-wider">
-              <Sparkles className="w-3 h-3 text-[#A9383B]" />
-              {perspective === 'recipient'
-                ? 'Modo Receptor · Candado por Fecha Activo'
-                : 'Estudio Noelli · Prepara sus 24 Días'}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/75 border ${theme.boardBorder} ${theme.primaryText} text-[10px] font-bold uppercase tracking-wider`}
+            >
+              <Sparkles className="w-3 h-3" />
+              {selectedPalette === 'auto'
+                ? `Auto · ${theme.seasonBadge}`
+                : `${theme.name} · ${theme.seasonBadge}`}
             </span>
-            <h2 className="text-xl font-serif font-semibold text-[#2B4C3E] mt-1.5">
+            <h2
+              className={`text-xl font-serif font-semibold ${theme.primaryText} mt-1.5`}
+            >
               {activeCalendar.title}
             </h2>
-            <p className="text-xs text-[#616D64] mt-0.5 leading-relaxed">
+            <p className={`text-xs ${theme.mutedText} mt-0.5 leading-relaxed`}>
               {perspective === 'recipient'
-                ? `Puedes abrir hasta el día de hoy (${unlockedCountPartnerCal} de 24 desbloqueados). Los demás días están bloqueados con candado hasta su fecha.`
-                : `Toca cualquier número (Día 1 al 24) para añadir fotos, vídeos, notas de voz, canciones de Spotify o iMusic, cartas y documentos PDF.`}
+                ? `Puedes abrir hasta hoy (${unlockedCountPartnerCal} de 24 desbloqueados). El resto permanece con candado.`
+                : `Prepara sus 24 sorpresas y personaliza la paleta de temporada o la forma de cada cápsula.`}
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowThemePanel((v) => !v)}
+            title="Cambiar paleta o estilo de puertas"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/85 border ${theme.boardBorder} ${theme.primaryText} text-xs font-semibold shrink-0 shadow-2xs`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Tema</span>
+          </button>
         </div>
 
-        {/* Barra de Progreso o Simulador de Bloqueo para el Creador */}
+        {/* Panel Personalizador de Paleta y Formas */}
+        <AnimatePresence>
+          {showThemePanel && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="p-4 rounded-2xl bg-white/85 border border-black/8 space-y-3.5">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#4A3E3B] block mb-2">
+                    Paleta de color / temporada
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {PALETTE_SWATCHES.map((sw) => {
+                      const active = selectedPalette === sw.id;
+                      return (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTheme(sw.id, selectedDoorStyle)
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                            active
+                              ? 'bg-[#231917] text-white border-[#231917] shadow-xs'
+                              : 'bg-white text-[#4A3E3B] border-[#DFD8CA]'
+                          }`}
+                        >
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0 border border-black/15"
+                            style={{ background: sw.hex }}
+                          />
+                          <span>{sw.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#4A3E3B] block mb-2">
+                    Presentación de los días
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DOOR_STYLE_OPTIONS.map((st) => {
+                      const active = selectedDoorStyle === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTheme(selectedPalette, st.id)
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                            active
+                              ? `${theme.primaryBg} text-white border-transparent`
+                              : 'bg-white text-[#4A3E3B] border-[#DFD8CA]'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Barra de Estado o Simulador de Candado */}
         {perspective === 'creator' ? (
-          <div className="pt-2 border-t border-[#E6DFD2] flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#2B4C3E]">
+          <div
+            className={`pt-3 border-t ${theme.boardBorder} flex flex-wrap items-center justify-between gap-2`}
+          >
+            <span className={`text-xs font-semibold ${theme.primaryText}`}>
               Sorpresas listas: <strong>{readyCountMyCal} / 24 días</strong>
             </span>
 
@@ -307,8 +481,8 @@ export function AdventCalendarModule({
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all ${
                 simulatePartnerLockInCreator
-                  ? 'bg-[#2B4C3E] text-[#F7F3EA] border-[#2B4C3E]'
-                  : 'bg-white text-[#2B4C3E] border-[#D5CEC0]'
+                  ? `${theme.primaryBg} text-white border-transparent`
+                  : `bg-white ${theme.primaryText} ${theme.boardBorder}`
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -320,180 +494,276 @@ export function AdventCalendarModule({
             </button>
           </div>
         ) : (
-          <div className="pt-2 border-t border-[#E6DFD2] flex items-center justify-between text-[11px] text-[#5B685E]">
+          <div
+            className={`pt-3 border-t ${theme.boardBorder} flex items-center justify-between text-[11px] ${theme.mutedText}`}
+          >
             <span className="inline-flex items-center gap-1 font-medium">
-              <Lock className="w-3.5 h-3.5 text-[#A9383B]" />
-              Protegido por RLS · Cero spoilers antes de medianoche
+              <Lock className="w-3.5 h-3.5" />
+              Días futuros bloqueados hasta su medianoche
             </span>
-            <span className="font-semibold text-[#2B4C3E]">
+            <span className={`font-semibold ${theme.primaryText}`}>
               {unlockedCountPartnerCal}/24 abiertos
             </span>
           </div>
         )}
-      </section>
 
-      {/* Aviso Dinámico cuando la Pareja intenta tocar un Día Futuro Bloqueado */}
-      <AnimatePresence>
-        {lockedAttemptNotice && (
-          <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6 }}
-            className="rounded-2xl bg-[#2B4C3E] text-[#F7F3EA] px-4 py-3.5 shadow-md flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#A9383B] text-white flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold">
-                  ¡Aún no puedes espiar el Día {lockedAttemptNotice.dayNumber}! 🔒
-                </p>
-                <p className="text-[11px] text-[#D7E2DA]">
-                  Bloqueado hasta el {lockedAttemptNotice.formattedDate} ·{' '}
-                  <strong>{lockedAttemptNotice.countdownLabel}</strong>
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setLockedAttemptNotice(null)}
-              className="text-[11px] underline text-rose-200 shrink-0"
+        {/* Aviso Dinámico cuando intenta tocar un Día Futuro Bloqueado */}
+        <AnimatePresence>
+          {lockedAttemptNotice && (
+            <motion.div
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6 }}
+              className={`rounded-2xl ${theme.primaryBg} text-white px-4 py-3.5 shadow-md flex items-center justify-between gap-3`}
             >
-              Entendido
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Cuadrícula Responsiva de las 24 Puertas (3x8 en móvil compacto, 4x6 en pantallas amplias) */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-        {activeCalendar.days.map((day, idx) => {
-          const lockEval = evaluateAdventDoorLock(
-            day.unlock_date,
-            now,
-            !isViewerRestrictedByDate,
-            activeCalendar.strict_date_lock
-          );
-
-          const isLocked = !lockEval.canViewContent;
-          const isShaking = shakenDay === day.day_number;
-          const hasAudio = day.attachments.some((a) => a.type === 'audio');
-          const hasMusic = day.attachments.some((a) => a.type === 'music');
-          const hasPhoto = day.attachments.some((a) => a.type === 'photo');
-          const hasVideo = day.attachments.some((a) => a.type === 'video');
-          const hasDoc = day.attachments.some((a) => a.type === 'doc');
-          const hasLetter = day.attachments.some((a) => a.type === 'letter');
-
-          return (
-            <motion.button
-              key={day.id}
-              type="button"
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={
-                isShaking
-                  ? { opacity: 1, scale: 1, x: [0, -6, 6, -5, 5, 0] }
-                  : { opacity: 1, scale: 1, x: 0 }
-              }
-              transition={{
-                duration: 0.3,
-                delay: Math.min(idx * 0.015, 0.25),
-              }}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => handleDoorTap(day)}
-              className={`relative aspect-square rounded-2xl p-3 flex flex-col justify-between text-left border transition-colors ${
-                isLocked
-                  ? 'bg-[#ECE8DE]/90 border-[#DDD6C7] text-[#7D857D]'
-                  : lockEval.isTodayDoor && perspective === 'recipient'
-                  ? 'bg-[#A9383B] border-[#A9383B] text-[#F7F3EA] shadow-md shadow-[#A9383B]/25 ring-2 ring-[#A9383B]/30'
-                  : day.is_ready
-                  ? 'bg-[#F7F3EA] border-[#C5D1C4] text-[#2B4C3E] shadow-2xs hover:border-[#2B4C3E]'
-                  : 'bg-white/80 border-dashed border-[#DDD6C7] text-[#6B7065] hover:border-[#A9383B]'
-              }`}
-            >
-              {/* Esquina superior: Número de Día + Icono de Estado */}
-              <div className="flex items-start justify-between w-full">
-                <span className="font-serif text-xl font-bold leading-none">
-                  {day.day_number}
-                </span>
-
-                {isLocked ? (
-                  <Lock className="w-3.5 h-3.5 text-[#9A8F80]" />
-                ) : day.opened_at ? (
-                  <CheckCircle2
-                    className={`w-3.5 h-3.5 ${
-                      lockEval.isTodayDoor && perspective === 'recipient'
-                        ? 'text-rose-100'
-                        : 'text-[#2B4C3E]'
-                    }`}
-                  />
-                ) : day.is_ready ? (
-                  <Sparkles
-                    className={`w-3.5 h-3.5 ${
-                      lockEval.isTodayDoor && perspective === 'recipient'
-                        ? 'text-amber-200 animate-pulse'
-                        : 'text-[#A9383B]'
-                    }`}
-                  />
-                ) : null}
-              </div>
-
-              {/* Pie de cada Puerta: Fecha de bloqueo o mini-iconos de contenido (solo si NO está bloqueado) */}
-              {isLocked ? (
-                <div>
-                  <span className="text-[9px] uppercase tracking-wider font-semibold block text-[#8D8679]">
-                    Bloqueado
-                  </span>
-                  <span className="text-[10px] font-medium text-[#6B7065]">
-                    {lockEval.formattedUnlockDate}
-                  </span>
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-9 h-9 rounded-xl ${theme.accentBg} text-white flex items-center justify-center shrink-0`}
+                >
+                  <ShieldAlert className="w-4 h-4" />
                 </div>
-              ) : perspective === 'creator' && !simulatePartnerLockInCreator ? (
-                <div className="space-y-1">
-                  {day.is_ready ? (
+                <div>
+                  <p className="text-xs font-bold">
+                    ¡Aún no puedes abrir el Día {lockedAttemptNotice.dayNumber}!
+                    🔒
+                  </p>
+                  <p className="text-[11px] text-white/85">
+                    Disponible el {lockedAttemptNotice.formattedDate} ·{' '}
+                    <strong>{lockedAttemptNotice.countdownLabel}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockedAttemptNotice(null)}
+                className="text-[11px] underline text-white/90 shrink-0"
+              >
+                Cerrar
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Cuadrícula Dinámica de los 24 Días (Regalos, Sobres, Cajas y Puertas) */}
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 pt-1">
+          {activeCalendar.days.map((day, idx) => {
+            const lockEval = evaluateAdventDoorLock(
+              day.unlock_date,
+              now,
+              !isViewerRestrictedByDate,
+              activeCalendar.strict_date_lock
+            );
+
+            const isLocked = !lockEval.canViewContent;
+            const isShaking = shakenDay === day.day_number;
+            const shape = resolveCapsuleShape(day, selectedDoorStyle);
+            const isTodayHighlight =
+              !isLocked && lockEval.isTodayDoor && perspective === 'recipient';
+
+            const hasAudio = day.attachments.some((a) => a.type === 'audio');
+            const hasMusic = day.attachments.some((a) => a.type === 'music');
+            const hasPhoto = day.attachments.some((a) => a.type === 'photo');
+            const hasVideo = day.attachments.some((a) => a.type === 'video');
+            const hasDoc = day.attachments.some((a) => a.type === 'doc');
+            const hasLetter = day.attachments.some((a) => a.type === 'letter');
+
+            const shapeBorderRadius =
+              shape === 'door'
+                ? 'rounded-t-[30px] rounded-b-xl'
+                : shape === 'envelope'
+                ? 'rounded-xl'
+                : 'rounded-2xl';
+
+            return (
+              <motion.button
+                key={day.id}
+                type="button"
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={
+                  isShaking
+                    ? { opacity: 1, scale: 1, x: [0, -6, 6, -5, 5, 0] }
+                    : { opacity: 1, scale: 1, x: 0 }
+                }
+                transition={{
+                  duration: 0.28,
+                  delay: Math.min(idx * 0.012, 0.22),
+                }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => handleDoorTap(day, shape)}
+                className={`relative aspect-square overflow-hidden ${shapeBorderRadius} p-3 flex flex-col justify-between text-left border transition-all ${
+                  isLocked
+                    ? `${theme.lockedBg} ${theme.lockedBorder} text-[#7A756C]`
+                    : isTodayHighlight
+                    ? `${theme.accentBg} border-transparent text-white shadow-md ring-2 ring-black/10`
+                    : day.is_ready
+                    ? `${theme.readyCardBg} ${theme.readyCardBorder} ${theme.primaryText} shadow-2xs hover:shadow-sm`
+                    : `bg-white/75 border-dashed ${theme.boardBorder} ${theme.mutedText}`
+                }`}
+              >
+                {/* Ornamentos Sutiles según Forma (Regalo, Sobre, Caja o Puerta) */}
+                {shape === 'gift' && (
+                  <>
+                    <span className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-2 bg-current opacity-[0.06]" />
+                    <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 bg-current opacity-[0.06]" />
+                  </>
+                )}
+
+                {shape === 'envelope' && (
+                  <svg
+                    viewBox="0 0 100 42"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-7 w-full opacity-18 stroke-current fill-none"
+                  >
+                    <path d="M0,0 L50,34 L100,0" strokeWidth="2.5" />
+                  </svg>
+                )}
+
+                {shape === 'box' && (
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-current opacity-[0.08] border-b border-current/15" />
+                )}
+
+                {shape === 'door' && (
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-current opacity-35" />
+                )}
+
+                {/* Esquina superior: Número de Día + Icono */}
+                <div className="relative z-10 flex items-start justify-between w-full">
+                  <span className="font-serif text-xl font-bold leading-none">
+                    {day.day_number}
+                  </span>
+
+                  {isLocked ? (
+                    <Lock className="w-3.5 h-3.5 opacity-70" />
+                  ) : day.opened_at ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 opacity-90" />
+                  ) : shape === 'gift' ? (
+                    <Gift className="w-3.5 h-3.5 opacity-85" />
+                  ) : shape === 'envelope' ? (
+                    <Mail className="w-3.5 h-3.5 opacity-85" />
+                  ) : shape === 'box' ? (
+                    <Package className="w-3.5 h-3.5 opacity-85" />
+                  ) : (
+                    <DoorOpen className="w-3.5 h-3.5 opacity-85" />
+                  )}
+                </div>
+
+                {/* Pie de cada Cápsula */}
+                <div className="relative z-10">
+                  {isLocked ? (
                     <>
-                      <div className="flex items-center gap-1 text-[#2B4C3E]">
-                        {hasPhoto && <ImageIcon className="w-2.5 h-2.5" />}
-                        {hasVideo && <Video className="w-2.5 h-2.5" />}
-                        {hasAudio && <Mic className="w-2.5 h-2.5" />}
-                        {hasMusic && <Music className="w-2.5 h-2.5" />}
-                        {hasLetter && <Mail className="w-2.5 h-2.5" />}
-                        {hasDoc && <FileText className="w-2.5 h-2.5" />}
-                      </div>
-                      <span className="text-[10px] font-semibold text-[#2B4C3E] block truncate">
-                        Lista ✓
+                      <span className="text-[9px] uppercase tracking-wider font-semibold block opacity-75">
+                        Bloqueado
+                      </span>
+                      <span className="text-[10px] font-medium">
+                        {lockEval.formattedUnlockDate}
                       </span>
                     </>
+                  ) : perspective === 'creator' &&
+                    !simulatePartnerLockInCreator ? (
+                    day.is_ready ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1 opacity-85">
+                          {hasPhoto && <ImageIcon className="w-2.5 h-2.5" />}
+                          {hasVideo && <Video className="w-2.5 h-2.5" />}
+                          {hasAudio && <Mic className="w-2.5 h-2.5" />}
+                          {hasMusic && <Music className="w-2.5 h-2.5" />}
+                          {hasLetter && <Mail className="w-2.5 h-2.5" />}
+                          {hasDoc && <FileText className="w-2.5 h-2.5" />}
+                        </div>
+                        <span className="text-[10px] font-semibold block truncate">
+                          Lista ✓
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] opacity-75 block">
+                        + Preparar
+                      </span>
+                    )
                   ) : (
-                    <span className="text-[10px] text-[#8E897E] block">
-                      + Añadir
+                    <span className="text-[10px] font-semibold block">
+                      {isTodayHighlight && !day.opened_at
+                        ? '¡Abrir hoy! ✨'
+                        : day.opened_at
+                        ? 'Abierta'
+                        : 'Disponible'}
                     </span>
                   )}
                 </div>
+              </motion.button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Coreografía Animada de Apertura (Regalo, Carta, Caja o Puerta) */}
+      <AnimatePresence>
+        {openingCeremony && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => {
+              const current = openingCeremony;
+              setOpeningCeremony(null);
+              setRevealingDay({
+                day: current.day,
+                senderName: current.senderName,
+              });
+            }}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.6, rotate: -6 }}
+              animate={
+                openingCeremony.shape === 'door'
+                  ? {
+                      scale: [0.85, 1.08, 1.15],
+                      rotateY: [0, -75, -110],
+                    }
+                  : openingCeremony.shape === 'envelope'
+                  ? {
+                      scale: [0.8, 1.1, 1.05],
+                      y: [0, -14, -6],
+                    }
+                  : {
+                      scale: [0.8, 1.12, 1.05],
+                      rotate: [0, -8, 8, -5, 5, 0],
+                    }
+              }
+              transition={{ duration: 0.85, ease: 'easeInOut' }}
+              className={`w-36 h-36 rounded-[32px] ${theme.accentBg} text-white shadow-2xl flex flex-col items-center justify-center gap-2 relative`}
+            >
+              <motion.div
+                animate={{ scale: [1, 1.4, 1.8], opacity: [0.9, 0.6, 0] }}
+                transition={{ duration: 0.85 }}
+                className="absolute inset-0 rounded-[32px] border-2 border-white"
+              />
+              {openingCeremony.shape === 'envelope' ? (
+                <Mail className="w-12 h-12" />
+              ) : openingCeremony.shape === 'door' ? (
+                <DoorOpen className="w-12 h-12" />
+              ) : openingCeremony.shape === 'box' ? (
+                <Package className="w-12 h-12" />
               ) : (
-                <div>
-                  <span
-                    className={`text-[10px] font-semibold block ${
-                      lockEval.isTodayDoor
-                        ? 'text-rose-100'
-                        : day.opened_at
-                        ? 'text-[#5A6B60]'
-                        : 'text-[#A9383B]'
-                    }`}
-                  >
-                    {lockEval.isTodayDoor && !day.opened_at
-                      ? '¡Abrir hoy!'
-                      : day.opened_at
-                      ? 'Abierta'
-                      : 'Disponible'}
-                  </span>
-                </div>
+                <Gift className="w-12 h-12" />
               )}
-            </motion.button>
-          );
-        })}
-      </div>
+              <span className="font-serif text-lg font-semibold">
+                Día {openingCeremony.day.day_number}
+              </span>
+            </motion.div>
+
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-5 text-sm font-serif text-white flex items-center gap-1.5"
+            >
+              <Sparkles className="w-4 h-4 text-amber-200 animate-spin" />
+              <span>Abriendo sorpresa de {openingCeremony.senderName}...</span>
+            </motion.p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Sheet Editor Estilo Noelli ("Tu sorpresa") */}
       <AnimatePresence>

@@ -6,12 +6,18 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type {
   AdventAttachment,
+  AdventColorPalette,
+  AdventDoorStyle,
+  DailySong,
   DateMood,
   EmotionalMood,
+  EntryComment,
   Memory,
   MemoryEntryType,
+  MusicProvider,
   Profile,
   ProfilePreferences,
+  PromptCategory,
 } from '@/types/database';
 
 async function resolveSiteUrl(): Promise<string> {
@@ -358,6 +364,15 @@ export async function joinCoupleByCodeAction(codeInvite: string) {
   return { ok: true, data };
 }
 
+const MOOD_LABELS_ES: Record<EmotionalMood, string> = {
+  radiant: 'Radiante ☀️',
+  loved: 'Enamorado/a ♥',
+  peaceful: 'En paz 🌤️',
+  nostalgic: 'Nostálgico/a ✨',
+  tired: 'Agotado/a 🌙',
+  need_hugs: 'Necesito mimos 🤍',
+};
+
 export async function updateEmotionalMoodAction(
   mood: EmotionalMood,
   moodNote?: string
@@ -373,19 +388,84 @@ export async function updateEmotionalMoodAction(
 
   if (!user) return { ok: false, error: 'Sesión no encontrada' };
 
+  const cleanNote = moodNote?.trim() ? moodNote.trim() : null;
+
   const { error } = await supabase
     .from('profiles')
     .update({
       current_mood: mood,
-      mood_note: moodNote ?? null,
+      mood_note: cleanNote,
       mood_updated_at: new Date().toISOString(),
     })
     .eq('id', user.id);
 
   if (error) return { ok: false, error: error.message };
 
+  // Notificación opcional por correo gratuita vía Resend API (si RESEND_API_KEY está configurada)
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    try {
+      const { data: myMembership } = await supabase
+        .from('relationship_members')
+        .select('relationship_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (myMembership?.relationship_id) {
+        const { data: members } = await supabase
+          .from('relationship_members')
+          .select('user_id, profiles(email, full_name)')
+          .eq('relationship_id', myMembership.relationship_id);
+
+        const typedMembers = (members || []) as unknown as {
+          user_id: string;
+          profiles: { email: string; full_name: string };
+        }[];
+
+        const me = typedMembers.find((m) => m.user_id === user.id)?.profiles;
+        const partner = typedMembers.find((m) => m.user_id !== user.id)?.profiles;
+
+        if (partner?.email) {
+          const senderName = me?.full_name || 'Tu pareja';
+          const moodText = MOOD_LABELS_ES[mood] || mood;
+          const siteUrl = await resolveSiteUrl();
+          const fromEmail =
+            process.env.RESEND_FROM_EMAIL?.trim() ||
+            'Nuestra Historia <onboarding@resend.dev>';
+
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              from: fromEmail,
+              to: [partner.email],
+              subject: `💌 ${senderName} actualizó cómo se siente hoy: ${moodText}`,
+              html: `
+                <div style="font-family: Georgia, serif; background:#FAF7F5; padding:28px; color:#231917; border-radius:20px; max-width:460px; margin:0 auto; border:1px solid #EFE6E2;">
+                  <p style="font-size:12px; text-transform:uppercase; letter-spacing:1.5px; color:#8C4A52; margin:0 0 8px;">Sintonía Emocional · Nuestra Historia</p>
+                  <h2 style="margin:0 0 12px; font-size:20px;">${senderName} hoy se siente: ${moodText}</h2>
+                  ${
+                    cleanNote
+                      ? `<p style="background:#FFFFFF; padding:14px; border-radius:14px; border:1px solid #E9DFDA; font-style:italic; margin:0 0 16px;">“${cleanNote}”</p>`
+                      : ''
+                  }
+                  <a href="${siteUrl}" style="display:inline-block; background:#8C4A52; color:#FFFFFF; text-decoration:none; padding:10px 18px; border-radius:12px; font-family:sans-serif; font-size:13px; font-weight:600;">Abrir Nuestra Historia →</a>
+                </div>
+              `,
+            }),
+          });
+        }
+      }
+    } catch {
+      // No interrumpir el guardado si falla el envío de correo externo
+    }
+  }
+
   revalidatePath('/');
-  return { ok: true };
+  return { ok: true, emailConfigured: Boolean(resendKey) };
 }
 
 export async function registerDateMetAction(input: {
@@ -407,23 +487,27 @@ export async function registerDateMetAction(input: {
 
   if (!user) return { ok: false, error: 'No autenticado' };
 
-  const { error } = await supabase.from('dates_met').upsert(
-    {
-      relationship_id: input.relationshipId,
-      date: input.date,
-      location: input.location,
-      note: input.note,
-      mood: input.mood,
-      photo_url: input.photoUrl ?? null,
-      created_by: user.id,
-    },
-    { onConflict: 'relationship_id,date' }
-  );
+  const { data, error } = await supabase
+    .from('dates_met')
+    .upsert(
+      {
+        relationship_id: input.relationshipId,
+        date: input.date,
+        location: input.location,
+        note: input.note,
+        mood: input.mood,
+        photo_url: input.photoUrl ?? null,
+        created_by: user.id,
+      },
+      { onConflict: 'relationship_id,date' }
+    )
+    .select('*')
+    .single();
 
   if (error) return { ok: false, error: error.message };
 
   revalidatePath('/');
-  return { ok: true };
+  return { ok: true, savedRow: data };
 }
 
 export async function submitWeeklyCheckinAction(input: {
@@ -782,4 +866,416 @@ export async function updateProfileDossierAction(input: {
 
   revalidatePath('/');
   return { ok: true, profile: updated as Profile };
+}
+
+export async function updateMemoryAction(input: {
+  memoryId: string;
+  title: string;
+  description: string;
+  memoryDate: string;
+  mediaUrls: string[];
+  tags: string[];
+  location: string;
+  entryType: MemoryEntryType;
+}): Promise<{ ok: boolean; memory?: Memory; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from('memories')
+    .update({
+      title: input.title.trim(),
+      description: input.description.trim() || null,
+      memory_date: input.memoryDate,
+      media_urls: input.mediaUrls,
+      tags: input.tags,
+      location: input.location.trim() || null,
+      entry_type: input.entryType,
+    })
+    .eq('id', input.memoryId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: error?.message || 'No se pudo actualizar el recuerdo.',
+    };
+  }
+
+  revalidatePath('/');
+  return { ok: true, memory: data as Memory };
+}
+
+export async function addEntryCommentAction(input: {
+  relationshipId: string;
+  targetType: 'memory' | 'date_met';
+  targetId: string;
+  authorName: string;
+  feelingBadge?: string | null;
+  commentText: string;
+}): Promise<{ ok: boolean; comment?: EntryComment; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return {
+      ok: true,
+      comment: {
+        id: `demo-cmt-${Date.now()}`,
+        relationship_id: input.relationshipId,
+        target_type: input.targetType,
+        target_id: input.targetId,
+        user_id: 'user-android-01',
+        author_name: input.authorName,
+        feeling_badge: input.feelingBadge ?? null,
+        comment_text: input.commentText.trim(),
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { data, error } = await supabase
+    .from('entry_comments')
+    .insert({
+      relationship_id: input.relationshipId,
+      target_type: input.targetType,
+      target_id: input.targetId,
+      user_id: user.id,
+      author_name: input.authorName,
+      feeling_badge: input.feelingBadge || null,
+      comment_text: input.commentText.trim(),
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error:
+        error?.message ||
+        'Ejecuta la migración 20261205020000_comments_voting_themes.sql en Supabase para activar comentarios.',
+    };
+  }
+
+  revalidatePath('/');
+  return { ok: true, comment: data as EntryComment };
+}
+
+export async function deleteEntryCommentAction(commentId: string) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('entry_comments')
+    .delete()
+    .eq('id', commentId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function voteNextWeekTopicAction(input: {
+  relationshipId: string;
+  weekNumber: number;
+  year: number;
+  category: PromptCategory;
+}) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { error } = await supabase.from('weekly_topic_votes').upsert(
+    {
+      relationship_id: input.relationshipId,
+      user_id: user.id,
+      week_number: input.weekNumber,
+      year: input.year,
+      category: input.category,
+      voted_at: new Date().toISOString(),
+    },
+    { onConflict: 'relationship_id,user_id,week_number,year' }
+  );
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function updateAdventThemeAction(input: {
+  calendarId: string;
+  colorPalette: AdventColorPalette;
+  doorStyle: AdventDoorStyle;
+}) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(input.calendarId)) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('advent_calendars')
+    .update({
+      color_palette: input.colorPalette,
+      door_style: input.doorStyle,
+    })
+    .eq('id', input.calendarId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+interface ResolvedSongMetadata {
+  provider: MusicProvider;
+  songTitle: string;
+  artistName: string | null;
+  coverUrl: string | null;
+  previewAudioUrl: string | null;
+  appleMusicUrl: string | null;
+  spotifyUrl: string | null;
+}
+
+async function resolveSongMetadataForAutoplay(
+  rawUrl: string,
+  customTitle?: string
+): Promise<ResolvedSongMetadata> {
+  const cleanUrl = rawUrl.trim();
+  const isSpotify =
+    cleanUrl.includes('spotify.com') || cleanUrl.includes('spotify.link');
+  const isApple =
+    cleanUrl.includes('music.apple.com') ||
+    cleanUrl.includes('itunes.apple.com');
+
+  const provider: MusicProvider = isSpotify
+    ? 'spotify'
+    : isApple
+    ? 'apple_music'
+    : 'other';
+
+  let songTitle = customTitle?.trim() || 'Canción dedicada';
+  let artistName: string | null = null;
+  let coverUrl: string | null = null;
+  let previewAudioUrl: string | null = null;
+  let appleMusicUrl: string | null = isApple ? cleanUrl : null;
+  let spotifyUrl: string | null = isSpotify ? cleanUrl : null;
+
+  try {
+    if (isSpotify) {
+      // 1. Obtener título y portada oficiales desde Spotify oEmbed (gratuito, sin API key)
+      const oembedRes = await fetch(
+        `https://open.spotify.com/oembed?url=${encodeURIComponent(cleanUrl)}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      if (oembedRes.ok) {
+        const oembed = (await oembedRes.json()) as {
+          title?: string;
+          thumbnail_url?: string;
+        };
+        if (oembed.title && !customTitle?.trim()) {
+          songTitle = oembed.title;
+        }
+        if (oembed.thumbnail_url) {
+          coverUrl = oembed.thumbnail_url;
+        }
+
+        // 2. Cruzar con catálogo iTunes para obtener stream de audio directo (.m4a) + link iMusic para la pareja
+        const searchTerm = oembed.title || customTitle || '';
+        if (searchTerm) {
+          const itunesRes = await fetch(
+            `https://itunes.apple.com/search?term=${encodeURIComponent(
+              searchTerm
+            )}&entity=song&limit=1&country=MX`,
+            { signal: AbortSignal.timeout(4000) }
+          );
+          if (itunesRes.ok) {
+            const itunesData = await itunesRes.json();
+            const track = itunesData?.results?.[0];
+            if (track) {
+              previewAudioUrl = track.previewUrl || null;
+              artistName = track.artistName || null;
+              if (!customTitle?.trim() && track.trackName) {
+                songTitle = track.trackName;
+              }
+              appleMusicUrl = track.trackViewUrl || null;
+              if (!coverUrl && track.artworkUrl100) {
+                coverUrl = String(track.artworkUrl100).replace(
+                  '100x100bb',
+                  '600x600bb'
+                );
+              }
+            }
+          }
+        }
+      }
+    } else if (isApple) {
+      // Extraer ID de pista en enlaces de Apple Music (?i=12345 o /song/nombre/12345)
+      const trackIdMatch =
+        cleanUrl.match(/[?&]i=(\d+)/) || cleanUrl.match(/\/(\d+)(?:\?|$)/);
+      if (trackIdMatch?.[1]) {
+        const lookupRes = await fetch(
+          `https://itunes.apple.com/lookup?id=${trackIdMatch[1]}&country=MX&entity=song`,
+          { signal: AbortSignal.timeout(4000) }
+        );
+        if (lookupRes.ok) {
+          const lookupData = await lookupRes.json();
+          const track =
+            lookupData?.results?.find(
+              (r: { wrapperType?: string }) => r.wrapperType === 'track'
+            ) || lookupData?.results?.[0];
+
+          if (track) {
+            previewAudioUrl = track.previewUrl || null;
+            artistName = track.artistName || null;
+            if (!customTitle?.trim() && track.trackName) {
+              songTitle = track.trackName;
+            }
+            if (track.artworkUrl100) {
+              coverUrl = String(track.artworkUrl100).replace(
+                '100x100bb',
+                '600x600bb'
+              );
+            }
+            if (track.trackName) {
+              const q = `${track.trackName} ${track.artistName || ''}`.trim();
+              spotifyUrl = `https://open.spotify.com/search/${encodeURIComponent(
+                q
+              )}`;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Continuar de forma resiliente aunque falle la red externa
+  }
+
+  return {
+    provider,
+    songTitle,
+    artistName,
+    coverUrl,
+    previewAudioUrl,
+    appleMusicUrl,
+    spotifyUrl,
+  };
+}
+
+export async function scheduleDailySongAction(input: {
+  relationshipId: string;
+  songDate: string; // YYYY-MM-DD
+  authorName: string;
+  sourceUrl: string;
+  customTitle?: string;
+  dedicationNote?: string;
+}): Promise<{ ok: boolean; song?: DailySong; error?: string }> {
+  const meta = await resolveSongMetadataForAutoplay(
+    input.sourceUrl,
+    input.customTitle
+  );
+
+  if (!isSupabaseConfigured()) {
+    return {
+      ok: true,
+      song: {
+        id: `demo-song-${Date.now()}`,
+        relationship_id: input.relationshipId,
+        song_date: input.songDate,
+        created_by: 'user-android-01',
+        author_name: input.authorName,
+        source_url: input.sourceUrl.trim(),
+        provider: meta.provider,
+        song_title: meta.songTitle,
+        artist_name: meta.artistName,
+        cover_url: meta.coverUrl,
+        preview_audio_url: meta.previewAudioUrl,
+        apple_music_url: meta.appleMusicUrl,
+        spotify_url: meta.spotifyUrl,
+        dedication_note: input.dedicationNote?.trim() || null,
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { data, error } = await supabase
+    .from('daily_songs')
+    .insert({
+      relationship_id: input.relationshipId,
+      song_date: input.songDate,
+      created_by: user.id,
+      author_name: input.authorName,
+      source_url: input.sourceUrl.trim(),
+      provider: meta.provider,
+      song_title: meta.songTitle,
+      artist_name: meta.artistName,
+      cover_url: meta.coverUrl,
+      preview_audio_url: meta.previewAudioUrl,
+      apple_music_url: meta.appleMusicUrl,
+      spotify_url: meta.spotifyUrl,
+      dedication_note: input.dedicationNote?.trim() || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (error.code === '23505') {
+      return {
+        ok: false,
+        error:
+          'Ese día ya tiene una canción programada y quedó bloqueado. Elige otro día disponible de la semana.',
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath('/');
+  return { ok: true, song: data as DailySong };
+}
+
+export async function deleteDailySongAction(songId: string) {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from('daily_songs')
+    .delete()
+    .eq('id', songId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
 }

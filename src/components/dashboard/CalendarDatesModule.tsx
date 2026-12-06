@@ -12,14 +12,23 @@ import {
   Sparkles,
   ImagePlus,
   X,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
 } from 'lucide-react';
 import { registerDateMetAction } from '@/app/actions/couple-actions';
 import { uploadCouplePhoto } from '@/lib/media-upload';
-import type { DateMet, DateMood } from '@/types/database';
+import { MutualCommentsSection } from './MutualCommentsSection';
+import type { DateMet, DateMood, EntryComment } from '@/types/database';
 
 interface CalendarDatesModuleProps {
   relationshipId: string;
+  currentUserId: string;
+  currentUserName: string;
   initialDatesMet: DateMet[];
+  entryComments: EntryComment[];
+  onCommentAdded: (cmt: EntryComment) => void;
+  onCommentDeleted: (id: string) => void;
   initialNowIso: string;
 }
 
@@ -27,42 +36,85 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 export function CalendarDatesModule({
   relationshipId,
+  currentUserId,
+  currentUserName,
   initialDatesMet,
+  entryComments,
+  onCommentAdded,
+  onCommentDeleted,
   initialNowIso,
 }: CalendarDatesModuleProps) {
   const [datesMet, setDatesMet] = useState<DateMet[]>(initialDatesMet);
-  const [now, setNow] = useState<Date>(() => new Date(initialNowIso));
-  const [selectedDay, setSelectedDay] = useState<number>(() =>
-    new Date(initialNowIso).getDate()
-  );
 
-  useEffect(() => {
-    const clientNow = new Date();
-    setNow(clientNow);
-    setSelectedDay(clientNow.getDate());
-  }, []);
+  // Mes y año visualizados (permite ir a Octubre, Noviembre o cualquier mes pasado/futuro)
+  const initialDate = new Date(initialNowIso);
+  const [viewYear, setViewYear] = useState<number>(initialDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState<number>(initialDate.getMonth());
+  const [selectedDay, setSelectedDay] = useState<number>(initialDate.getDate());
+
+  // Campos del formulario de cita (crear o complementar entre ambos)
   const [locationInput, setLocationInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [moodInput, setMoodInput] = useState<DateMood>('romantic');
+  const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
   const [datePhotoFile, setDatePhotoFile] = useState<File | null>(null);
   const [datePhotoPreview, setDatePhotoPreview] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth();
-  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  useEffect(() => {
+    const clientNow = new Date();
+    setViewYear(clientNow.getFullYear());
+    setViewMonth(clientNow.getMonth());
+    setSelectedDay(clientNow.getDate());
+  }, []);
+
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
   const firstDayOfWeek = useMemo(() => {
-    const day = new Date(currentYear, currentMonth, 1).getDay();
-    return day === 0 ? 6 : day - 1; // Lunes = 0
-  }, [currentYear, currentMonth]);
+    const day = new Date(viewYear, viewMonth, 1).getDay();
+    return day === 0 ? 6 : day - 1;
+  }, [viewYear, viewMonth]);
 
-  const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(
-    2,
-    '0'
-  )}`;
+  const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+  const viewMonthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString(
+    'es-MX',
+    {
+      month: 'long',
+      year: 'numeric',
+    }
+  );
+
+  const goPrevMonth = () => {
+    setShowForm(false);
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+    setSelectedDay(1);
+  };
+
+  const goNextMonth = () => {
+    setShowForm(false);
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+    setSelectedDay(1);
+  };
+
+  const goToday = () => {
+    const now = new Date();
+    setShowForm(false);
+    setViewYear(now.getFullYear());
+    setViewMonth(now.getMonth());
+    setSelectedDay(now.getDate());
+  };
 
   const datesByDayMap = useMemo(() => {
     const map = new Map<number, DateMet>();
@@ -75,7 +127,6 @@ export function CalendarDatesModule({
     return map;
   }, [datesMet, monthPrefix]);
 
-  // Estadísticas del mes: total días vistos y lugares más visitados
   const stats = useMemo(() => {
     const monthEntries = Array.from(datesByDayMap.values());
     const placeCounts: Record<string, number> = {};
@@ -86,22 +137,40 @@ export function CalendarDatesModule({
     }
     const topPlace =
       Object.entries(placeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ||
-      'Nuestro rincón favorito';
+      'Aún por registrar';
 
     return {
       totalThisMonth: monthEntries.length,
-      streakWeeks: Math.max(3, Math.ceil(datesMet.length / 2)),
+      totalAllTime: datesMet.length,
       topPlace,
     };
   }, [datesByDayMap, datesMet]);
 
   const selectedEntry = datesByDayMap.get(selectedDay);
 
+  const openFormForSelectedDay = () => {
+    if (selectedEntry) {
+      setLocationInput(selectedEntry.location || '');
+      setNoteInput(selectedEntry.note || '');
+      setMoodInput(selectedEntry.mood || 'romantic');
+      setExistingPhotoUrl(selectedEntry.photo_url || null);
+    } else {
+      setLocationInput('');
+      setNoteInput('');
+      setMoodInput('romantic');
+      setExistingPhotoUrl(null);
+    }
+    if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
+    setDatePhotoFile(null);
+    setDatePhotoPreview(null);
+    setShowForm(true);
+  };
+
   const handleSaveDateMet = async (e: React.FormEvent) => {
     e.preventDefault();
     const dateStr = `${monthPrefix}-${String(selectedDay).padStart(2, '0')}`;
 
-    let uploadedPhotoUrl: string | null = null;
+    let finalPhotoUrl: string | null = existingPhotoUrl;
     if (datePhotoFile) {
       setIsUploadingPhoto(true);
       const upRes = await uploadCouplePhoto({
@@ -111,20 +180,21 @@ export function CalendarDatesModule({
       });
       setIsUploadingPhoto(false);
       if (upRes.ok && upRes.url) {
-        uploadedPhotoUrl = upRes.url;
+        finalPhotoUrl = upRes.url;
       }
     }
 
+    const optimisticId = selectedEntry?.id || `local-${dateStr}`;
     const optimisticEntry: DateMet = {
-      id: `local-${dateStr}`,
+      id: optimisticId,
       relationship_id: relationshipId,
       date: dateStr,
       location: locationInput.trim() || 'Cita especial',
       note: noteInput.trim() || 'Un día hermoso juntos.',
       mood: moodInput,
-      photo_url: uploadedPhotoUrl,
-      created_by: null,
-      created_at: new Date().toISOString(),
+      photo_url: finalPhotoUrl,
+      created_by: selectedEntry?.created_by || currentUserId,
+      created_at: selectedEntry?.created_at || new Date().toISOString(),
     };
 
     setDatesMet((prev) => [
@@ -132,23 +202,34 @@ export function CalendarDatesModule({
       ...prev.filter((d) => d.date !== dateStr),
     ]);
     setShowForm(false);
-    setLocationInput('');
-    setNoteInput('');
     if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
     setDatePhotoFile(null);
     setDatePhotoPreview(null);
 
     startTransition(async () => {
-      await registerDateMetAction({
+      const res = await registerDateMetAction({
         relationshipId,
         date: dateStr,
         location: optimisticEntry.location || '',
         note: optimisticEntry.note || '',
         mood: moodInput,
-        photoUrl: uploadedPhotoUrl || undefined,
+        photoUrl: finalPhotoUrl || undefined,
       });
+
+      if (res.ok && 'savedRow' in res && res.savedRow) {
+        const saved = res.savedRow as DateMet;
+        setDatesMet((prev) =>
+          prev.map((d) => (d.date === dateStr ? saved : d))
+        );
+      }
     });
   };
+
+  const selectedDayComments = selectedEntry
+    ? entryComments.filter(
+        (c) => c.target_type === 'date_met' && c.target_id === selectedEntry.id
+      )
+    : [];
 
   return (
     <div className="space-y-4">
@@ -157,7 +238,7 @@ export function CalendarDatesModule({
         <div className="rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
           <div className="flex items-center gap-1.5 text-[#8C4A52] text-xs font-medium">
             <CalendarHeart className="w-4 h-4 shrink-0" />
-            <span>Este mes</span>
+            <span>En este mes</span>
           </div>
           <p className="text-2xl font-serif font-bold text-[#231917] mt-1">
             {stats.totalThisMonth}
@@ -168,12 +249,12 @@ export function CalendarDatesModule({
         <div className="rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
           <div className="flex items-center gap-1.5 text-amber-700 text-xs font-medium">
             <Flame className="w-4 h-4 shrink-0" />
-            <span>Racha activa</span>
+            <span>Total histórico</span>
           </div>
           <p className="text-2xl font-serif font-bold text-[#231917] mt-1">
-            {stats.streakWeeks} sem
+            {stats.totalAllTime}
           </p>
-          <span className="text-[11px] text-[#7D6C67]">viéndose</span>
+          <span className="text-[11px] text-[#7D6C67]">citas registradas</span>
         </div>
 
         <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
@@ -187,28 +268,59 @@ export function CalendarDatesModule({
         </div>
       </div>
 
-      {/* Calendario Mensual Interactivo */}
+      {/* Calendario Mensual Interactivo con Navegación de Meses Pasados y Futuros */}
       <div className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-base font-serif font-semibold text-[#231917] capitalize">
-              {now.toLocaleDateString('es-MX', {
-                month: 'long',
-                year: 'numeric',
-              })}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
+          {/* Selector de Mes Anterior / Siguiente */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={goPrevMonth}
+              aria-label="Mes anterior"
+              className="w-8 h-8 rounded-xl bg-[#FAF7F5] hover:bg-[#F2EAE6] border border-[#E6DAD5] text-[#4A3B38] flex items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <h3 className="text-sm sm:text-base font-serif font-semibold text-[#231917] capitalize min-w-[138px] text-center">
+              {viewMonthLabel}
             </h3>
-            <p className="text-xs text-[#7D6C67] mt-0.5">
-              Toca un día para ver su bitácora o marcar que se vieron
-            </p>
+
+            <button
+              type="button"
+              onClick={goNextMonth}
+              aria-label="Mes siguiente"
+              className="w-8 h-8 rounded-xl bg-[#FAF7F5] hover:bg-[#F2EAE6] border border-[#E6DAD5] text-[#4A3B38] flex items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={goToday}
+              className="px-2.5 py-1.5 rounded-xl bg-[#F5EFEA] text-[#8C4A52] text-[11px] font-semibold hover:bg-[#ECE2DC]"
+            >
+              Hoy
+            </button>
           </div>
+
           <motion.button
             type="button"
             whileTap={{ scale: 0.95 }}
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0"
+            onClick={openFormForSelectedDay}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0 ml-auto"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Hoy nos vimos</span>
+            {selectedEntry ? (
+              <>
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Complementar</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Registrar día {selectedDay}</span>
+              </>
+            )}
           </motion.button>
         </div>
 
@@ -222,7 +334,7 @@ export function CalendarDatesModule({
 
         <div className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
-            <div key={`empty-${idx}`} className="h-10" />
+            <div key={`empty-${idx}`} className="h-11" />
           ))}
 
           {Array.from({ length: daysInMonth }).map((_, idx) => {
@@ -231,18 +343,21 @@ export function CalendarDatesModule({
             const isSelected = selectedDay === dayNumber;
 
             return (
-              <button
+              <motion.button
                 key={dayNumber}
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => {
                   setSelectedDay(dayNumber);
                   setShowForm(false);
                 }}
-                className={`relative h-10 rounded-xl text-xs font-medium flex flex-col items-center justify-center transition-all ${
+                className={`relative h-11 rounded-xl text-xs font-medium flex flex-col items-center justify-center transition-all ${
                   metEntry
-                    ? 'bg-[#8C4A52] text-white shadow-xs font-semibold'
+                    ? isSelected
+                      ? 'bg-[#6F363D] text-white ring-2 ring-[#8C4A52]/40 font-bold'
+                      : 'bg-[#8C4A52] text-white shadow-xs font-semibold'
                     : isSelected
-                    ? 'bg-[#F3E5DF] text-[#8C4A52] border border-[#8C4A52]'
+                    ? 'bg-[#F3E5DF] text-[#8C4A52] border border-[#8C4A52] font-semibold'
                     : 'bg-[#FAF7F5] text-[#3D2F2C] hover:bg-[#F2EAE6]'
                 }`}
               >
@@ -250,13 +365,13 @@ export function CalendarDatesModule({
                 {metEntry && (
                   <Heart className="w-2.5 h-2.5 fill-rose-200 text-rose-200 mt-0.5" />
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
-      {/* Detalle del Día Seleccionado o Formulario de Registro */}
+      {/* Detalle del Día Seleccionado o Formulario de Creación / Edición Colaborativa */}
       <AnimatePresence mode="wait">
         {showForm ? (
           <motion.form
@@ -265,15 +380,21 @@ export function CalendarDatesModule({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             onSubmit={handleSaveDateMet}
-            className="rounded-3xl bg-white p-5 border border-[#EFE6E2] shadow-xs space-y-3.5"
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-serif font-semibold text-[#231917]">
-                Registrar encuentro · Día {selectedDay}
+                {selectedEntry
+                  ? `Editar / Complementar cita · ${selectedDay} de ${viewMonthLabel}`
+                  : `Registrar cita · ${selectedDay} de ${viewMonthLabel}`}
               </h4>
-              <span className="text-[11px] text-[#8C4A52] font-medium">
-                Bitácora de pareja
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="p-1.5 rounded-full bg-[#FAF7F5] text-[#6E5D59]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             <div>
@@ -283,7 +404,7 @@ export function CalendarDatesModule({
               <input
                 type="text"
                 required
-                placeholder="Ej. Café Botánico, Nuestro depa, Cineteca..."
+                placeholder="Ej. Café Botánico, Coyoacán, Nuestro rincón..."
                 value={locationInput}
                 onChange={(e) => setLocationInput(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
@@ -292,10 +413,10 @@ export function CalendarDatesModule({
 
             <div>
               <label className="block text-xs font-medium text-[#5C4B47] mb-1">
-                Breve reseña o detalle que quieras recordar
+                Reseña compartida (ambos pueden complementarla)
               </label>
               <textarea
-                rows={2}
+                rows={3}
                 required
                 placeholder="¿Qué comieron, de qué rieron o qué hizo especial este día?"
                 value={noteInput}
@@ -330,21 +451,22 @@ export function CalendarDatesModule({
 
             <div>
               <label className="block text-xs font-medium text-[#5C4B47] mb-1.5">
-                Fotografía rápida del día (opcional)
+                Fotografía del día (opcional)
               </label>
-              {datePhotoPreview ? (
+              {datePhotoPreview || existingPhotoUrl ? (
                 <div className="relative rounded-2xl overflow-hidden border border-[#E6DAD5]">
                   <img
-                    src={datePhotoPreview}
+                    src={datePhotoPreview || existingPhotoUrl!}
                     alt="Vista previa"
-                    className="w-full h-36 object-cover"
+                    className="w-full h-40 object-cover"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      URL.revokeObjectURL(datePhotoPreview);
+                      if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
                       setDatePhotoFile(null);
                       setDatePhotoPreview(null);
+                      setExistingPhotoUrl(null);
                     }}
                     className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white"
                   >
@@ -388,47 +510,73 @@ export function CalendarDatesModule({
             key="date-detail"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-3xl bg-white p-5 border border-[#EFE6E2] shadow-xs"
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs"
           >
             {selectedEntry ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-[#8C4A52] text-xs font-semibold">
                     <Sparkles className="w-3.5 h-3.5" />
-                    Nos vimos el día {selectedDay}
+                    Nos vimos el {selectedDay} de {viewMonthLabel}
                   </span>
-                  {selectedEntry.location && (
-                    <span className="inline-flex items-center gap-1 text-xs text-[#6E5D59]">
-                      <MapPin className="w-3.5 h-3.5 text-[#8C4A52]" />
-                      {selectedEntry.location}
-                    </span>
-                  )}
+
+                  <div className="flex items-center gap-2">
+                    {selectedEntry.location && (
+                      <span className="inline-flex items-center gap-1 text-xs text-[#6E5D59]">
+                        <MapPin className="w-3.5 h-3.5 text-[#8C4A52]" />
+                        {selectedEntry.location}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openFormForSelectedDay}
+                      title="Editar o complementar cita"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-[11px] font-semibold text-[#8C4A52]"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Editar</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="text-sm text-[#231917] leading-relaxed">
+
+                <p className="text-sm text-[#231917] leading-relaxed whitespace-pre-line">
                   {selectedEntry.note}
                 </p>
+
                 {selectedEntry.photo_url && (
                   <img
                     src={selectedEntry.photo_url}
                     alt={selectedEntry.location || 'Cita'}
-                    className="w-full h-40 object-cover rounded-2xl border border-[#EFE6E2] mt-2"
+                    className="w-full max-h-64 object-cover rounded-2xl border border-[#EFE6E2]"
                   />
                 )}
+
+                {/* Comentarios Mutuos de esa Cita */}
+                <MutualCommentsSection
+                  relationshipId={relationshipId}
+                  targetType="date_met"
+                  targetId={selectedEntry.id}
+                  currentUserId={currentUserId}
+                  currentUserName={currentUserName}
+                  comments={selectedDayComments}
+                  onCommentAdded={onCommentAdded}
+                  onCommentDeleted={onCommentDeleted}
+                />
               </div>
             ) : (
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-[#231917]">
-                    Día {selectedDay} sin cita registrada aún
+                    {selectedDay} de {viewMonthLabel} sin cita registrada
                   </p>
-                  <p className="text-xs text-[#7D6C67]">
-                    ¿Se vieron en persona este día? Agrégalo a su racha.
+                  <p className="text-xs text-[#7D6C67] mt-0.5">
+                    ¿Se vieron en persona ese día? Márquenlo en su calendario.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowForm(true)}
-                  className="px-3.5 py-2 rounded-xl bg-[#FAF7F5] border border-[#D8C3BC] text-xs font-semibold text-[#8C4A52]"
+                  onClick={openFormForSelectedDay}
+                  className="px-4 py-2 rounded-xl bg-[#FAF7F5] border border-[#D8C3BC] text-xs font-semibold text-[#8C4A52]"
                 >
                   Marcar día
                 </button>

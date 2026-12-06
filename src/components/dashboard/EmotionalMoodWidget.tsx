@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sun,
@@ -10,8 +10,10 @@ import {
   Moon,
   HandHeart,
   Check,
+  BellRing,
 } from 'lucide-react';
 import { updateEmotionalMoodAction } from '@/app/actions/couple-actions';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { formatDisplayName, getFirstName } from '@/lib/utils';
 import type { EmotionalMood, Profile } from '@/types/database';
 
@@ -73,31 +75,100 @@ export function EmotionalMoodWidget({
   const [selectedMood, setSelectedMood] = useState<EmotionalMood>(
     currentUser.current_mood || 'loved'
   );
+  const [myNote, setMyNote] = useState<string>(currentUser.mood_note || '');
+  const [livePartnerMood, setLivePartnerMood] = useState<EmotionalMood>(
+    partnerUser?.current_mood || 'peaceful'
+  );
+  const [livePartnerNote, setLivePartnerNote] = useState<string | null>(
+    partnerUser?.mood_note || null
+  );
+  const [liveRealtimeBanner, setLiveRealtimeBanner] = useState<string | null>(
+    null
+  );
+
   const [justUpdated, setJustUpdated] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  const partnerDisplayName = partnerUser
+    ? formatDisplayName(partnerUser.full_name)
+    : 'Tu Pareja';
+
+  // Suscripción en tiempo real a cambios de humor de la pareja (Supabase Realtime)
+  useEffect(() => {
+    if (!partnerUser?.id || !isSupabaseConfigured()) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`partner-mood-${partnerUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${partnerUser.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as Partial<Profile>;
+          if (updated.current_mood) {
+            setLivePartnerMood(updated.current_mood);
+            setLivePartnerNote(updated.mood_note ?? null);
+            const moodLabel =
+              MOOD_OPTIONS.find((m) => m.id === updated.current_mood)?.label ||
+              updated.current_mood;
+            const alertText = `${partnerDisplayName} actualizó su estado: ${moodLabel}`;
+            setLiveRealtimeBanner(alertText);
+            setTimeout(() => setLiveRealtimeBanner(null), 6000);
+
+            if (
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'granted'
+            ) {
+              new Notification('Nuestra Historia 💌', {
+                body: updated.mood_note
+                  ? `${alertText} — “${updated.mood_note}”`
+                  : alertText,
+                icon: '/icons/icon.svg',
+              });
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [partnerUser?.id, partnerDisplayName]);
 
   const myMoodObj =
     MOOD_OPTIONS.find((m) => m.id === selectedMood) || MOOD_OPTIONS[1];
   const partnerMoodObj =
-    MOOD_OPTIONS.find((m) => m.id === partnerUser?.current_mood) ||
-    MOOD_OPTIONS[2];
+    MOOD_OPTIONS.find((m) => m.id === livePartnerMood) || MOOD_OPTIONS[2];
 
-  const handleOneClickMood = (mood: EmotionalMood) => {
+  const triggerSaveMood = (mood: EmotionalMood, noteToSave: string) => {
     setSelectedMood(mood);
     setJustUpdated(true);
-    setTimeout(() => setJustUpdated(false), 2200);
+    setTimeout(() => setJustUpdated(false), 2400);
+
+    // Solicitar permiso de notificación del navegador de forma amable al interactuar
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      Notification.requestPermission().catch(() => {});
+    }
 
     startTransition(async () => {
-      await updateEmotionalMoodAction(mood);
+      await updateEmotionalMoodAction(mood, noteToSave);
     });
   };
 
   const MyIcon = myMoodObj.icon;
   const PartnerIcon = partnerMoodObj.icon;
   const myFirstName = getFirstName(currentUser.full_name);
-  const partnerDisplayName = partnerUser
-    ? formatDisplayName(partnerUser.full_name)
-    : 'Tu Pareja';
 
   return (
     <motion.section
@@ -125,13 +196,28 @@ export function EmotionalMoodWidget({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200 shrink-0"
             >
               <Check className="w-3 h-3" />
-              Enviado
+              Notificado
             </motion.span>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Estado actual de ambos: 1 columna amplia en móvil pequeño, 2 en pantallas medianas */}
+      {/* Aviso en Tiempo Real cuando la pareja cambia de estado */}
+      <AnimatePresence>
+        {liveRealtimeBanner && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="p-3 rounded-2xl bg-[#8C4A52] text-white text-xs font-medium flex items-center gap-2 shadow-xs"
+          >
+            <BellRing className="w-4 h-4 text-rose-200 shrink-0 animate-bounce" />
+            <span>{liveRealtimeBanner}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Estado actual de ambos */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-[#8C4A52] text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -146,8 +232,8 @@ export function EmotionalMoodWidget({
                 {myMoodObj.label}
               </span>
             </div>
-            <p className="text-xs text-[#6E5D59] mt-0.5">
-              {myMoodObj.shortDesc}
+            <p className="text-xs text-[#6E5D59] mt-0.5 truncate">
+              {myNote.trim() || myMoodObj.shortDesc}
             </p>
           </div>
         </div>
@@ -165,16 +251,37 @@ export function EmotionalMoodWidget({
                 {partnerUser ? partnerMoodObj.label : 'Pendiente'}
               </span>
             </div>
-            <p className="text-xs text-[#6E5D59] mt-0.5">
+            <p className="text-xs text-[#6E5D59] mt-0.5 truncate">
               {partnerUser
-                ? partnerUser.mood_note || partnerMoodObj.shortDesc
+                ? livePartnerNote || partnerMoodObj.shortDesc
                 : 'Esperando vínculo de pareja'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Selector 1-Click: 2 columnas espaciosas en móvil, 3 en pantallas amplias + Fondo animado */}
+      {/* Nota rápida opcional para acompañar el estado emocional */}
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={myNote}
+          onChange={(e) => setMyNote(e.target.value)}
+          placeholder="Nota opcional (ej. Salí tarde hoy, ¿nos vemos en la noche?)"
+          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+        />
+        {myNote.trim() !== (currentUser.mood_note || '') && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => triggerSaveMood(selectedMood, myNote)}
+            className="px-3.5 py-2.5 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shrink-0"
+          >
+            Enviar
+          </button>
+        )}
+      </div>
+
+      {/* Selector 1-Click */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {MOOD_OPTIONS.map((option) => {
           const Icon = option.icon;
@@ -186,7 +293,7 @@ export function EmotionalMoodWidget({
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.96 }}
               disabled={isPending}
-              onClick={() => handleOneClickMood(option.id)}
+              onClick={() => triggerSaveMood(option.id, myNote)}
               className={`relative p-3.5 rounded-2xl border text-left transition-colors overflow-hidden flex flex-col justify-between min-h-[86px] ${
                 isSelected
                   ? 'text-white border-[#8C4A52] shadow-md shadow-[#8C4A52]/20'

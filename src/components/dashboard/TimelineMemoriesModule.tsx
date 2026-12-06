@@ -18,24 +18,38 @@ import {
   ChevronRight,
   Trash2,
   Calendar,
+  Pencil,
 } from 'lucide-react';
 import {
   createMemoryAction,
   deleteMemoryAction,
   toggleMemoryFavoriteAction,
+  updateMemoryAction,
 } from '@/app/actions/couple-actions';
 import { uploadCouplePhoto } from '@/lib/media-upload';
-import type { Memory, MemoryEntryType } from '@/types/database';
+import { MutualCommentsSection } from './MutualCommentsSection';
+import type { EntryComment, Memory, MemoryEntryType } from '@/types/database';
 
 interface TimelineMemoriesModuleProps {
   relationshipId: string;
+  currentUserId: string;
+  currentUserName: string;
   initialMemories: Memory[];
+  entryComments: EntryComment[];
+  onCommentAdded: (cmt: EntryComment) => void;
+  onCommentDeleted: (id: string) => void;
   compactFeedMode?: boolean;
   onViewAll?: () => void;
 }
 
 const FILTER_TAGS = ['todos', 'citas', 'viajes', 'aniversarios', 'crecimiento'];
-const SELECTABLE_TAGS = ['citas', 'viajes', 'aniversarios', 'crecimiento', 'favoritos'];
+const SELECTABLE_TAGS = [
+  'citas',
+  'viajes',
+  'aniversarios',
+  'crecimiento',
+  'favoritos',
+];
 
 interface SelectedPhotoDraft {
   id: string;
@@ -45,7 +59,12 @@ interface SelectedPhotoDraft {
 
 export function TimelineMemoriesModule({
   relationshipId,
+  currentUserId,
+  currentUserName,
   initialMemories,
+  entryComments,
+  onCommentAdded,
+  onCommentDeleted,
   compactFeedMode = false,
   onViewAll,
 }: TimelineMemoriesModuleProps) {
@@ -55,7 +74,11 @@ export function TimelineMemoriesModule({
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
   const [showUploader, setShowUploader] = useState<boolean>(false);
 
-  // Campos del formulario de nueva memoria ilustrada
+  // Modo edición colaborativa (si tiene ID edita una existente, si es null crea nueva)
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [existingMediaUrls, setExistingMediaUrls] = useState<string[]>([]);
+
+  // Campos del formulario
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
@@ -70,7 +93,7 @@ export function TimelineMemoriesModule({
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Visor Lightbox a pantalla completa para las fotos
+  // Visor Lightbox a pantalla completa
   const [lightbox, setLightbox] = useState<{
     urls: string[];
     index: number;
@@ -99,11 +122,53 @@ export function TimelineMemoriesModule({
     return compactFeedMode ? list.slice(0, 3) : list;
   }, [memories, onlyFavorites, selectedYear, selectedTag, compactFeedMode]);
 
+  const resetForm = () => {
+    photoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
+    setEditingMemoryId(null);
+    setExistingMediaUrls([]);
+    setPhotoDrafts([]);
+    setTitle('');
+    setDescription('');
+    setLocation('');
+    setMemoryDate(new Date().toISOString().slice(0, 10));
+    setEntryType('memory');
+    setChosenTags(['citas']);
+    setFormError(null);
+    setShowUploader(false);
+  };
+
+  const startCreatingNew = () => {
+    if (showUploader && !editingMemoryId) {
+      resetForm();
+      return;
+    }
+    resetForm();
+    setShowUploader(true);
+  };
+
+  const startEditingMemory = (mem: Memory) => {
+    photoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
+    setEditingMemoryId(mem.id);
+    setExistingMediaUrls(mem.media_urls || []);
+    setPhotoDrafts([]);
+    setTitle(mem.title);
+    setDescription(mem.description || '');
+    setLocation(mem.location || '');
+    setMemoryDate(mem.memory_date);
+    setEntryType(mem.entry_type);
+    setChosenTags(mem.tags?.length ? mem.tags : ['citas']);
+    setFormError(null);
+    setShowUploader(true);
+  };
+
+  const totalSelectedPhotosCount =
+    existingMediaUrls.length + photoDrafts.length;
+
   const handlePhotosPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    const remainingSlots = Math.max(0, 6 - photoDrafts.length);
+    const remainingSlots = Math.max(0, 6 - totalSelectedPhotosCount);
     const accepted = files.slice(0, remainingSlots).map((file) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       file,
@@ -122,19 +187,23 @@ export function TimelineMemoriesModule({
     });
   };
 
+  const removeExistingPhoto = (urlToRemove: string) => {
+    setExistingMediaUrls((prev) => prev.filter((u) => u !== urlToRemove));
+  };
+
   const toggleChosenTag = (tag: string) => {
     setChosenTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   };
 
-  const handlePublishMemory = async (e: React.FormEvent) => {
+  const handlePublishOrUpdateMemory = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setIsUploading(true);
-    setUploadProgress(10);
+    setUploadProgress(12);
 
-    const uploadedUrls: string[] = [];
+    const newlyUploadedUrls: string[] = [];
 
     if (photoDrafts.length > 0) {
       for (let i = 0; i < photoDrafts.length; i++) {
@@ -149,14 +218,15 @@ export function TimelineMemoriesModule({
 
         if (!res.ok || !res.url) {
           setFormError(
-            res.error || 'No se pudo subir una de las imágenes. Intenta de nuevo.'
+            res.error ||
+              'No se pudo subir una de las imágenes. Intenta de nuevo.'
           );
           setIsUploading(false);
           setUploadProgress(0);
           return;
         }
 
-        uploadedUrls.push(res.url);
+        newlyUploadedUrls.push(res.url);
         setUploadProgress(
           Math.round(15 + ((i + 1) / photoDrafts.length) * 70)
         );
@@ -165,39 +235,72 @@ export function TimelineMemoriesModule({
       setUploadProgress(65);
     }
 
-    setUploadStatusText('Guardando en su línea del tiempo...');
+    const finalMediaUrls = [...existingMediaUrls, ...newlyUploadedUrls];
+    const finalTags = chosenTags.length > 0 ? chosenTags : ['citas'];
 
-    const saveRes = await createMemoryAction({
-      relationshipId,
-      title,
-      description,
-      memoryDate,
-      mediaUrls: uploadedUrls,
-      tags: chosenTags.length > 0 ? chosenTags : ['citas'],
-      location,
-      entryType,
-      isFavorite: true,
-    });
+    if (editingMemoryId) {
+      setUploadStatusText('Actualizando recuerdo compartido...');
+      const updateRes = await updateMemoryAction({
+        memoryId: editingMemoryId,
+        title,
+        description,
+        memoryDate,
+        mediaUrls: finalMediaUrls,
+        tags: finalTags,
+        location,
+        entryType,
+      });
 
-    if (!saveRes.ok || !saveRes.memory) {
-      setFormError(saveRes.error || 'Error al guardar la memoria.');
-      setIsUploading(false);
-      setUploadProgress(0);
-      return;
+      if (!updateRes.ok) {
+        setFormError(updateRes.error || 'Error al actualizar el recuerdo.');
+        setIsUploading(false);
+        setUploadProgress(0);
+        return;
+      }
+
+      const updatedObj: Memory = updateRes.memory || {
+        ...(memories.find((m) => m.id === editingMemoryId) as Memory),
+        title: title.trim(),
+        description: description.trim() || null,
+        memory_date: memoryDate,
+        media_urls: finalMediaUrls,
+        tags: finalTags,
+        location: location.trim() || null,
+        entry_type: entryType,
+      };
+
+      setMemories((prev) =>
+        prev.map((m) => (m.id === editingMemoryId ? updatedObj : m))
+      );
+    } else {
+      setUploadStatusText('Guardando en su línea del tiempo...');
+      const saveRes = await createMemoryAction({
+        relationshipId,
+        title,
+        description,
+        memoryDate,
+        mediaUrls: finalMediaUrls,
+        tags: finalTags,
+        location,
+        entryType,
+        isFavorite: true,
+      });
+
+      if (!saveRes.ok || !saveRes.memory) {
+        setFormError(saveRes.error || 'Error al guardar la memoria.');
+        setIsUploading(false);
+        setUploadProgress(0);
+        return;
+      }
+
+      setMemories((prev) => [saveRes.memory!, ...prev]);
     }
 
     setUploadProgress(100);
-    photoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
-
-    setMemories((prev) => [saveRes.memory!, ...prev]);
     setIsUploading(false);
     setUploadProgress(0);
     setUploadStatusText('');
-    setShowUploader(false);
-    setTitle('');
-    setDescription('');
-    setLocation('');
-    setPhotoDrafts([]);
+    resetForm();
   };
 
   const handleToggleFavorite = (item: Memory) => {
@@ -229,7 +332,8 @@ export function TimelineMemoriesModule({
               : 'Álbum de Memorias y Línea del Tiempo'}
           </h2>
           <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
-            Fotografías, relatos, hitos alcanzados y días superados juntos
+            Recuerdos editables por ambos y espacio para comentar cómo se
+            sintieron
           </p>
         </div>
 
@@ -245,7 +349,7 @@ export function TimelineMemoriesModule({
           <motion.button
             type="button"
             whileTap={{ scale: 0.95 }}
-            onClick={() => setShowUploader((v) => !v)}
+            onClick={startCreatingNew}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -254,67 +358,100 @@ export function TimelineMemoriesModule({
         )}
       </div>
 
-      {/* Formulario de Subida con Galería Múltiple y Compresión Automática */}
+      {/* Formulario para Crear o Editar Colaborativamente una Memoria */}
       <AnimatePresence>
-        {showUploader && !compactFeedMode && (
+        {showUploader && (
           <motion.form
             initial={{ opacity: 0, y: -8, height: 0 }}
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, y: -8, height: 0 }}
-            onSubmit={handlePublishMemory}
+            onSubmit={handlePublishOrUpdateMemory}
             className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-sm space-y-4 overflow-hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#8C4A52] flex items-center gap-1.5">
                 <Camera className="w-4 h-4" />
-                Nueva memoria ilustrada
+                {editingMemoryId
+                  ? 'Editar / Complementar recuerdo entre ambos'
+                  : 'Nueva memoria ilustrada'}
               </span>
 
-              <div className="flex flex-wrap gap-1">
-                {(
-                  [
-                    ['memory', 'Recuerdo'],
-                    ['milestone', 'Hito'],
-                    ['resilience', 'Superación'],
-                  ] as [MemoryEntryType, string][]
-                ).map(([type, label]) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setEntryType(type)}
-                    className={`px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
-                      entryType === type
-                        ? 'bg-[#8C4A52] text-white'
-                        : 'bg-[#FAF7F5] text-[#6E5D59]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap gap-1">
+                  {(
+                    [
+                      ['memory', 'Recuerdo'],
+                      ['milestone', 'Hito'],
+                      ['resilience', 'Superación'],
+                    ] as [MemoryEntryType, string][]
+                  ).map(([type, label]) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setEntryType(type)}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
+                        entryType === type
+                          ? 'bg-[#8C4A52] text-white'
+                          : 'bg-[#FAF7F5] text-[#6E5D59]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  aria-label="Cerrar editor"
+                  className="p-1.5 rounded-full bg-[#FAF7F5] text-[#6E5D59]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
 
-            {/* Selector de Fotografías Múltiples con Miniaturas */}
+            {/* Fotografías existentes + nuevas seleccionadas */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-[#5C4B47]">
                   Fotografías del momento (hasta 6 fotos)
                 </label>
                 <span className="text-[11px] text-[#8C4A52] font-medium">
-                  {photoDrafts.length}/6 seleccionadas
+                  {totalSelectedPhotosCount}/6 fotos
                 </span>
               </div>
 
-              {photoDrafts.length > 0 && (
+              {totalSelectedPhotosCount > 0 ? (
                 <div className="grid grid-cols-3 gap-2.5">
+                  {existingMediaUrls.map((url) => (
+                    <div
+                      key={url}
+                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5]"
+                    >
+                      <img
+                        src={url}
+                        alt="Foto guardada"
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeExistingPhoto(url)}
+                        aria-label="Quitar foto"
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+
                   {photoDrafts.map((draft) => (
                     <div
                       key={draft.id}
-                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] group"
+                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5]"
                     >
                       <img
                         src={draft.previewUrl}
-                        alt="Vista previa"
+                        alt="Nueva foto"
                         className="w-full h-full object-cover"
                       />
                       <button
@@ -328,10 +465,12 @@ export function TimelineMemoriesModule({
                     </div>
                   ))}
 
-                  {photoDrafts.length < 6 && (
+                  {totalSelectedPhotosCount < 6 && (
                     <label className="cursor-pointer aspect-square rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F3EAE6] flex flex-col items-center justify-center gap-1 text-[#8C4A52] transition-colors">
                       <Plus className="w-5 h-5" />
-                      <span className="text-[10px] font-semibold">Añadir más</span>
+                      <span className="text-[10px] font-semibold">
+                        Añadir más
+                      </span>
                       <input
                         type="file"
                         accept="image/*"
@@ -342,9 +481,7 @@ export function TimelineMemoriesModule({
                     </label>
                   )}
                 </div>
-              )}
-
-              {photoDrafts.length === 0 && (
+              ) : (
                 <label className="cursor-pointer w-full py-6 px-4 rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F5ECE8] transition-colors flex flex-col items-center justify-center gap-1.5 text-center">
                   <div className="w-10 h-10 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center">
                     <ImagePlus className="w-5 h-5" />
@@ -353,7 +490,7 @@ export function TimelineMemoriesModule({
                     Toca para elegir fotos de tu galería o cámara
                   </span>
                   <span className="text-[11px] text-[#7D6C67]">
-                    Se optimizan automáticamente sin perder calidad
+                    Cualquiera de los dos puede sumar más fotos después
                   </span>
                   <input
                     type="file"
@@ -369,7 +506,7 @@ export function TimelineMemoriesModule({
             <input
               type="text"
               required
-              placeholder="Título del recuerdo (ej. Nuestra primera salida por café)..."
+              placeholder="Título del recuerdo..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
@@ -377,7 +514,7 @@ export function TimelineMemoriesModule({
 
             <textarea
               rows={3}
-              placeholder="Escribe la historia o lo que sintieron ese día..."
+              placeholder="Historia del momento (ambos pueden complementarla)..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
@@ -407,7 +544,6 @@ export function TimelineMemoriesModule({
               </div>
             </div>
 
-            {/* Etiquetas seleccionables */}
             <div className="flex flex-wrap items-center gap-1.5">
               {SELECTABLE_TAGS.map((tag) => {
                 const active = chosenTags.includes(tag);
@@ -437,7 +573,7 @@ export function TimelineMemoriesModule({
             {isUploading && (
               <div className="space-y-1.5">
                 <div className="flex justify-between text-[11px] text-[#8C4A52] font-medium">
-                  <span>{uploadStatusText || 'Subiendo fotografías...'}</span>
+                  <span>{uploadStatusText || 'Procesando...'}</span>
                   <span>{uploadProgress}%</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-[#F2EAE6] overflow-hidden">
@@ -457,7 +593,9 @@ export function TimelineMemoriesModule({
               <UploadCloud className="w-4 h-4" />
               <span>
                 {isUploading
-                  ? 'Publicando recuerdo...'
+                  ? 'Guardando...'
+                  : editingMemoryId
+                  ? 'Guardar cambios del recuerdo'
                   : 'Guardar en Nuestra Línea del Tiempo'}
               </span>
             </button>
@@ -465,7 +603,7 @@ export function TimelineMemoriesModule({
         )}
       </AnimatePresence>
 
-      {/* Filtros por etiquetas, año y favoritos (solo en vista completa) */}
+      {/* Filtros por etiquetas, año y favoritos */}
       {!compactFeedMode && memories.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {FILTER_TAGS.map((tag) => (
@@ -515,7 +653,7 @@ export function TimelineMemoriesModule({
         </div>
       )}
 
-      {/* Estado vacío ilustrado cuando aún no hay memorias */}
+      {/* Estado vacío ilustrado */}
       {filteredMemories.length === 0 ? (
         <div className="rounded-[28px] bg-white p-6 border border-[#EFE6E2] text-center space-y-3 shadow-2xs">
           <div className="w-12 h-12 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center mx-auto">
@@ -526,8 +664,8 @@ export function TimelineMemoriesModule({
               Comiencen su álbum ilustrado juntos
             </p>
             <p className="text-xs text-[#7D6C67] mt-1 max-w-xs mx-auto leading-relaxed">
-              Suban las fotos de sus salidas, viajes y momentos favoritos para
-              darle vida a su línea del tiempo.
+              Suban las fotos de sus salidas y comenten ambos cómo se sintieron
+              en cada fecha especial.
             </p>
           </div>
           <button
@@ -536,7 +674,7 @@ export function TimelineMemoriesModule({
               if (compactFeedMode && onViewAll) {
                 onViewAll();
               } else {
-                setShowUploader(true);
+                startCreatingNew();
               }
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs"
@@ -546,12 +684,15 @@ export function TimelineMemoriesModule({
           </button>
         </div>
       ) : (
-        /* Línea del Tiempo Continua Ilustrada */
+        /* Línea del Tiempo Continua con Edición Mutua y Comentarios */
         <div className="relative pl-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E5D3CB] space-y-4">
           {filteredMemories.map((item) => {
             const isResilience = item.entry_type === 'resilience';
             const isMilestone = item.entry_type === 'milestone';
             const photos = item.media_urls || [];
+            const itemComments = entryComments.filter(
+              (c) => c.target_type === 'memory' && c.target_id === item.id
+            );
 
             return (
               <motion.article
@@ -560,7 +701,6 @@ export function TimelineMemoriesModule({
                 animate={{ opacity: 1, y: 0 }}
                 className="relative rounded-[26px] bg-white p-4 sm:p-5 border border-[#EFE6E2] shadow-[0_8px_26px_-14px_rgba(35,25,23,0.1)]"
               >
-                {/* Nodo circular en la línea del tiempo */}
                 <span
                   className={`absolute -left-[19px] top-6 w-3.5 h-3.5 rounded-full border-2 border-[#FAF7F5] ${
                     isResilience
@@ -595,6 +735,15 @@ export function TimelineMemoriesModule({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
+                      onClick={() => startEditingMemory(item)}
+                      title="Editar o complementar recuerdo"
+                      aria-label="Editar recuerdo"
+                      className="text-[#8C4A52] p-1.5 rounded-full hover:bg-[#FAF7F5]"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleToggleFavorite(item)}
                       aria-label="Marcar como favorito"
                       className="text-[#8C4A52] p-1.5 rounded-full hover:bg-[#FAF7F5]"
@@ -618,7 +767,7 @@ export function TimelineMemoriesModule({
                   </div>
                 </div>
 
-                {/* Galería Visual Adaptativa según el número de fotos */}
+                {/* Galería Visual Adaptativa */}
                 {photos.length === 1 && (
                   <div
                     onClick={() =>
@@ -717,7 +866,7 @@ export function TimelineMemoriesModule({
                   </p>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#F5EFEA] text-[11px] text-[#7D6C67]">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7D6C67]">
                   {item.location ? (
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-[#8C4A52]" />
@@ -739,6 +888,18 @@ export function TimelineMemoriesModule({
                     ))}
                   </div>
                 </div>
+
+                {/* Sección de Comentarios Mutuos ("¿Cómo nos sentimos ese día?") */}
+                <MutualCommentsSection
+                  relationshipId={relationshipId}
+                  targetType="memory"
+                  targetId={item.id}
+                  currentUserId={currentUserId}
+                  currentUserName={currentUserName}
+                  comments={itemComments}
+                  onCommentAdded={onCommentAdded}
+                  onCommentDeleted={onCommentDeleted}
+                />
               </motion.article>
             );
           })}

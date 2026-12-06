@@ -18,6 +18,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { LiveTimeCounters } from './LiveTimeCounters';
+import { DailySongModule } from './DailySongModule';
 import { FlashbackEngineBanner } from './FlashbackEngineBanner';
 import { EmotionalMoodWidget } from './EmotionalMoodWidget';
 import { CalendarDatesModule } from './CalendarDatesModule';
@@ -26,7 +27,7 @@ import { CoupleDossierModule } from './CoupleDossierModule';
 import { WeeklyCheckinModule } from './WeeklyCheckinModule';
 import { AdventCalendarModule } from '@/components/advent/AdventCalendarModule';
 import { formatDisplayName } from '@/lib/utils';
-import type { CoupleSpaceContext } from '@/types/database';
+import type { CoupleSpaceContext, EntryComment } from '@/types/database';
 
 type ActiveModuleTab =
   | 'home'
@@ -48,6 +49,9 @@ export function RomanticDashboard({
   const [activeTab, setActiveTab] = useState<ActiveModuleTab>('home');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date(initialNowIso));
+  const [entryComments, setEntryComments] = useState<EntryComment[]>(
+    context.entryComments || []
+  );
 
   useEffect(() => {
     setNow(new Date());
@@ -82,6 +86,14 @@ export function RomanticDashboard({
     }
   };
 
+  const handleCommentAdded = (cmt: EntryComment) => {
+    setEntryComments((prev) => [...prev, cmt]);
+  };
+
+  const handleCommentDeleted = (commentId: string) => {
+    setEntryComments((prev) => prev.filter((c) => c.id !== commentId));
+  };
+
   return (
     <div className="min-h-dvh bg-[#FAF7F5] text-[#231917] pb-32">
       {/* Top App Bar Limpia y Responsiva */}
@@ -103,7 +115,9 @@ export function RomanticDashboard({
               <div className="flex items-center gap-1.5 text-[11px] text-[#7D6C67] mt-0.5">
                 <span
                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    isCoupleLinked ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+                    isCoupleLinked
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500 animate-pulse'
                   }`}
                 />
                 <span className="truncate">
@@ -168,6 +182,30 @@ export function RomanticDashboard({
           </div>
         )}
 
+        {/* 1. Contadores en Vivo (solo en Inicio) */}
+        {activeTab === 'home' && (
+          <LiveTimeCounters
+            relationshipId={context.relationship.id}
+            relationshipTitle={context.relationship.title}
+            meetingDate={context.relationship.meeting_date}
+            anniversaryDate={context.relationship.anniversary_date}
+            specialDates={context.specialDates}
+            myName={myName}
+            partnerName={partnerName}
+            initialNowIso={initialNowIso}
+          />
+        )}
+
+        {/* 2. Canción del Día Persistente (suena al abrir la app y no se corta al cambiar pestaña) */}
+        <DailySongModule
+          relationshipId={context.relationship.id}
+          currentUserId={context.currentUser.id}
+          currentUserName={myName}
+          initialSongs={context.dailySongs}
+          initialNowIso={initialNowIso}
+          compactFloatingOnly={activeTab !== 'home'}
+        />
+
         <AnimatePresence mode="wait">
           {activeTab === 'home' && (
             <motion.div
@@ -178,19 +216,7 @@ export function RomanticDashboard({
               transition={{ type: 'spring', stiffness: 300, damping: 28 }}
               className="space-y-5"
             >
-              {/* 1. Contadores de Tiempo en Vivo + Próximo Hito */}
-              <LiveTimeCounters
-                relationshipId={context.relationship.id}
-                relationshipTitle={context.relationship.title}
-                meetingDate={context.relationship.meeting_date}
-                anniversaryDate={context.relationship.anniversary_date}
-                specialDates={context.specialDates}
-                myName={myName}
-                partnerName={partnerName}
-                initialNowIso={initialNowIso}
-              />
-
-              {/* 2. Tarjeta Destacada: Calendario de Adviento Estilo Noelli */}
+              {/* 3. Tarjeta Destacada: Calendario de Adviento Dinámico */}
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -211,7 +237,7 @@ export function RomanticDashboard({
                 <div className="flex items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2B4C3E] text-[#F7F3EA] text-[10px] font-bold uppercase tracking-wider">
                     <Gift className="w-3.5 h-3.5 text-rose-200" />
-                    <span>Calendario de Adviento</span>
+                    <span>Calendario de Sorpresas</span>
                   </div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A9383B]">
                     <Lock className="w-3 h-3" />
@@ -227,9 +253,8 @@ export function RomanticDashboard({
                     Sorpresa del Día {todayDayNumber} lista para abrir
                   </p>
                   <p className="text-xs text-[#5F6B62] mt-1 leading-relaxed">
-                    Agrega o descubre fotos, notas de voz, videos, cartas
-                    selladas, PDFs y música de Spotify o iMusic. Los días
-                    futuros permanecen bloqueados.
+                    Regalos, cartas, cajas y puertas personalizables por
+                    temporada con audios, fotos, videos y PDFs.
                   </p>
                 </div>
 
@@ -238,22 +263,22 @@ export function RomanticDashboard({
                     Para {partnerName} y para ti
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#A9383B] text-white text-xs font-semibold shadow-xs">
-                    <span>Abrir Adviento</span>
+                    <span>Abrir Calendario</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </motion.div>
 
-              {/* 3. Motor "Un Día Como Hoy" (Flashback Engine) */}
+              {/* 4. Motor "Un Día Como Hoy" (Flashback Engine) */}
               <FlashbackEngineBanner flashbacks={context.flashbacks} />
 
-              {/* 4. Widget de Estado Emocional en 1 Click */}
+              {/* 5. Widget de Estado Emocional en 1 Click con Realtime + Correo */}
               <EmotionalMoodWidget
                 currentUser={context.currentUser}
                 partnerUser={context.partnerUser}
               />
 
-              {/* 5. Tarjeta Espaciosa de Check-in Semanal */}
+              {/* 6. Tarjeta Espaciosa de Check-in Semanal */}
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -273,7 +298,7 @@ export function RomanticDashboard({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C4A52] bg-[#F5EFEA] px-3 py-1 rounded-full">
-                    Pregunta Semanal para Conectar
+                    Pregunta Semanal · {context.totalPromptsCount} disponibles
                   </span>
                   <MessageCircleHeart className="w-4 h-4 text-[#8C4A52]" />
                 </div>
@@ -284,19 +309,24 @@ export function RomanticDashboard({
 
                 <div className="pt-1 flex items-center justify-between text-xs">
                   <span className="text-[#7D6C67]">
-                    Se revela cuando ambos respondan
+                    Respondan y voten el tema siguiente
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#8C4A52] text-white font-semibold shadow-xs">
-                    <span>Responder</span>
+                    <span>Conectar</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </motion.div>
 
-              {/* 6. Feed Inicial de Línea del Tiempo */}
+              {/* 7. Feed Inicial de Línea del Tiempo */}
               <TimelineMemoriesModule
                 relationshipId={context.relationship.id}
+                currentUserId={context.currentUser.id}
+                currentUserName={myName}
                 initialMemories={context.memories}
+                entryComments={entryComments}
+                onCommentAdded={handleCommentAdded}
+                onCommentDeleted={handleCommentDeleted}
                 compactFeedMode
                 onViewAll={() => setActiveTab('memories')}
               />
@@ -332,7 +362,12 @@ export function RomanticDashboard({
             >
               <CalendarDatesModule
                 relationshipId={context.relationship.id}
+                currentUserId={context.currentUser.id}
+                currentUserName={myName}
                 initialDatesMet={context.datesMet}
+                entryComments={entryComments}
+                onCommentAdded={handleCommentAdded}
+                onCommentDeleted={handleCommentDeleted}
                 initialNowIso={initialNowIso}
               />
             </motion.div>
@@ -348,7 +383,12 @@ export function RomanticDashboard({
             >
               <TimelineMemoriesModule
                 relationshipId={context.relationship.id}
+                currentUserId={context.currentUser.id}
+                currentUserName={myName}
                 initialMemories={context.memories}
+                entryComments={entryComments}
+                onCommentAdded={handleCommentAdded}
+                onCommentDeleted={handleCommentDeleted}
               />
             </motion.div>
           )}
@@ -380,6 +420,9 @@ export function RomanticDashboard({
               <WeeklyCheckinModule
                 relationshipId={context.relationship.id}
                 currentPrompt={context.currentPrompt}
+                totalPromptsCount={context.totalPromptsCount}
+                currentWeekWinningCategory={context.currentWeekWinningCategory}
+                initialNextWeekVotes={context.nextWeekVotes}
                 currentUser={context.currentUser}
                 partnerUser={context.partnerUser}
                 initialMyCheckin={context.myCheckin}
@@ -448,7 +491,9 @@ export function RomanticDashboard({
                 )}
 
                 <motion.span
-                  animate={isActive ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+                  animate={
+                    isActive ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }
+                  }
                   transition={{ type: 'spring', stiffness: 400, damping: 25 }}
                   className="relative z-10"
                 >

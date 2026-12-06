@@ -6,11 +6,17 @@ import { getISOWeekAndYear } from '@/lib/utils';
 import type {
   AdventAttachment,
   AdventCalendar,
+  AdventColorPalette,
   AdventDay,
+  AdventDoorStyle,
   CoupleSpaceContext,
+  DailySong,
+  EntryComment,
   Profile,
+  PromptCategory,
   WeeklyCheckin,
   WeeklyPrompt,
+  WeeklyTopicVote,
 } from '@/types/database';
 
 function buildDefaultAdventSkeleton(
@@ -70,9 +76,15 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
   const relationshipId = membership.relationship_id;
   const now = new Date();
   const { weekNumber, year } = getISOWeekAndYear(now);
+  const { weekNumber: nextWeekNumber, year: nextWeekYear } = getISOWeekAndYear(
+    new Date(now.getTime() + 7 * 86400000)
+  );
   const currentYear = now.getFullYear();
   const currentMonthPadded = String(now.getMonth() + 1).padStart(2, '0');
   const defaultStartDate = `${currentYear}-${currentMonthPadded}-01`;
+  const yesterdayIso = new Date(now.getTime() - 86400000)
+    .toISOString()
+    .slice(0, 10);
 
   // 2. Consultas en paralelo aisladas por RLS bajo relationship_id
   const [
@@ -80,9 +92,12 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
     membersRes,
     datesMetRes,
     memoriesRes,
+    entryCommentsRes,
+    dailySongsRes,
     specialDatesRes,
     promptsRes,
     allCheckinsRes,
+    topicVotesRes,
     partnerStatusRes,
     flashbacksRes,
     adventCalendarsRes,
@@ -109,6 +124,17 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
       .eq('relationship_id', relationshipId)
       .order('memory_date', { ascending: false }),
     supabase
+      .from('entry_comments')
+      .select('*')
+      .eq('relationship_id', relationshipId)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('daily_songs')
+      .select('*')
+      .eq('relationship_id', relationshipId)
+      .gte('song_date', yesterdayIso)
+      .order('song_date', { ascending: true }),
+    supabase
       .from('special_dates')
       .select('*')
       .eq('relationship_id', relationshipId)
@@ -124,6 +150,10 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
       .eq('relationship_id', relationshipId)
       .order('year', { ascending: false })
       .order('week_number', { ascending: false }),
+    supabase
+      .from('weekly_topic_votes')
+      .select('*')
+      .eq('relationship_id', relationshipId),
     supabase.rpc('get_weekly_checkin_partner_status', {
       p_relationship_id: relationshipId,
       p_week_number: weekNumber,
@@ -167,12 +197,9 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
     members.find((m) => m.user_id !== user.id)?.profiles || null;
 
   const prompts = (promptsRes.data || []) as WeeklyPrompt[];
-  const activePrompt =
-    prompts.length > 0
-      ? prompts[(weekNumber - 1) % prompts.length]
-      : DEMO_COUPLE_CONTEXT.currentPrompt;
-
   const allCheckins = (allCheckinsRes.data || []) as WeeklyCheckin[];
+  const allVotes = (topicVotesRes.data || []) as WeeklyTopicVote[];
+
   const currentWeekCheckins = allCheckins.filter(
     (c) => c.week_number === weekNumber && c.year === year
   );
@@ -181,8 +208,55 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
   const partnerCheckin =
     currentWeekCheckins.find((c) => c.user_id !== user.id) || null;
 
-  // Construir historial real de semanas anteriores donde ambos respondieron
+  // Votos emitidos para esta semana y para la próxima semana
+  const currentWeekVotes = allVotes.filter(
+    (v) => v.week_number === weekNumber && v.year === year
+  );
+  const nextWeekVotes = allVotes.filter(
+    (v) => v.week_number === nextWeekNumber && v.year === nextWeekYear
+  );
+
+  // Determinar categoría ganadora de esta semana (si hubo votación previa)
+  let currentWeekWinningCategory: PromptCategory | null = null;
+  if (currentWeekVotes.length === 1) {
+    currentWeekWinningCategory = currentWeekVotes[0].category;
+  } else if (currentWeekVotes.length >= 2) {
+    const sorted = [...currentWeekVotes].sort((a, b) =>
+      a.user_id.localeCompare(b.user_id)
+    );
+    if (sorted[0].category === sorted[1].category) {
+      currentWeekWinningCategory = sorted[0].category;
+    } else {
+      currentWeekWinningCategory =
+        sorted[(year + weekNumber) % sorted.length].category;
+    }
+  }
+
+  // Evitar repetir preguntas ya respondidas en semanas pasadas
+  const usedPromptIds = new Set(
+    allCheckins
+      .filter((c) => !(c.week_number === weekNumber && c.year === year))
+      .map((c) => c.prompt_id)
+  );
+
   const promptsById = new Map(prompts.map((p) => [p.id, p]));
+
+  let activePrompt: WeeklyPrompt = DEMO_COUPLE_CONTEXT.currentPrompt;
+  if (currentWeekCheckins.length > 0) {
+    // Si alguien ya respondió esta semana, fijamos esa misma pregunta
+    const lockedPrompt = promptsById.get(currentWeekCheckins[0].prompt_id);
+    if (lockedPrompt) activePrompt = lockedPrompt;
+  } else if (prompts.length > 0) {
+    const unusedPool = prompts.filter((p) => !usedPromptIds.has(p.id));
+    const basePool = unusedPool.length > 0 ? unusedPool : prompts;
+    const categoryPool = currentWeekWinningCategory
+      ? basePool.filter((p) => p.category === currentWeekWinningCategory)
+      : [];
+    const finalPool = categoryPool.length > 0 ? categoryPool : basePool;
+    activePrompt = finalPool[(year * 53 + weekNumber) % finalPool.length];
+  }
+
+  // Historial real de semanas anteriores donde ambos respondieron
   const pastCheckinsMap = new Map<
     string,
     { my?: WeeklyCheckin; partner?: WeeklyCheckin }
@@ -289,6 +363,8 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
         total_days: 24,
         strict_date_lock: true,
         is_active: true,
+        color_palette: 'auto',
+        door_style: 'mixed',
         days: buildDefaultAdventSkeleton(
           placeholderId,
           relationshipId,
@@ -356,9 +432,33 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
       total_days: calRecord.total_days,
       strict_date_lock: calRecord.strict_date_lock,
       is_active: calRecord.is_active,
+      color_palette: (calRecord.color_palette as AdventColorPalette) || 'auto',
+      door_style: (calRecord.door_style as AdventDoorStyle) || 'mixed',
       days: hydratedDays,
     };
   };
+
+  const todayServerYmd = new Date(now.getTime() - 6 * 3600000)
+    .toISOString()
+    .slice(0, 10);
+  const rawDailySongs = (dailySongsRes.data || []) as DailySong[];
+  const dailySongs: DailySong[] = rawDailySongs.map((s) => {
+    if (s.song_date > todayServerYmd && s.created_by !== user.id) {
+      return {
+        ...s,
+        song_title: 'Canción sorpresa bloqueada',
+        artist_name: null,
+        cover_url: null,
+        preview_audio_url: null,
+        source_url: '',
+        apple_music_url: null,
+        spotify_url: null,
+        dedication_note: null,
+        is_locked_future_for_viewer: true,
+      };
+    }
+    return s;
+  });
 
   return {
     isConfigured: true,
@@ -367,8 +467,13 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
     partnerUser: partnerProfile,
     datesMet: datesMetRes.data || [],
     memories: memoriesRes.data || [],
+    entryComments: (entryCommentsRes.data || []) as EntryComment[],
+    dailySongs,
     specialDates: specialDatesRes.data || [],
     currentPrompt: activePrompt,
+    totalPromptsCount: prompts.length || 72,
+    nextWeekVotes,
+    currentWeekWinningCategory,
     myCheckin,
     partnerCheckin,
     partnerHasAnswered:

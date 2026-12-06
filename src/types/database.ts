@@ -201,6 +201,62 @@ export interface AdventDay {
   attachments: AdventAttachment[];
 }
 
+export type AdventColorPalette =
+  | 'auto'
+  | 'green'
+  | 'red'
+  | 'wine'
+  | 'blue'
+  | 'yellow';
+
+export type AdventDoorStyle =
+  | 'mixed'
+  | 'gifts'
+  | 'envelopes'
+  | 'boxes'
+  | 'doors';
+
+export interface EntryComment {
+  id: string;
+  relationship_id: string;
+  target_type: 'memory' | 'date_met';
+  target_id: string;
+  user_id: string;
+  author_name: string;
+  feeling_badge: string | null;
+  comment_text: string;
+  created_at: string;
+}
+
+export interface WeeklyTopicVote {
+  id: string;
+  relationship_id: string;
+  user_id: string;
+  week_number: number;
+  year: number;
+  category: PromptCategory;
+  voted_at: string;
+}
+
+export interface DailySong {
+  id: string;
+  relationship_id: string;
+  song_date: string; // YYYY-MM-DD
+  created_by: string;
+  author_name: string;
+  source_url: string;
+  provider: MusicProvider;
+  song_title: string;
+  artist_name: string | null;
+  cover_url: string | null;
+  preview_audio_url: string | null;
+  apple_music_url: string | null;
+  spotify_url: string | null;
+  dedication_note: string | null;
+  is_locked_future_for_viewer?: boolean;
+  created_at: string;
+}
+
 export interface AdventCalendar {
   id: string;
   relationship_id: string;
@@ -212,6 +268,8 @@ export interface AdventCalendar {
   total_days: number;
   strict_date_lock: boolean;
   is_active: boolean;
+  color_palette?: AdventColorPalette;
+  door_style?: AdventDoorStyle;
   days: AdventDay[];
 }
 
@@ -222,8 +280,13 @@ export interface CoupleSpaceContext {
   partnerUser: Profile | null;
   datesMet: DateMet[];
   memories: Memory[];
+  entryComments: EntryComment[];
+  dailySongs: DailySong[];
   specialDates: SpecialDate[];
   currentPrompt: WeeklyPrompt;
+  totalPromptsCount: number;
+  nextWeekVotes: WeeklyTopicVote[];
+  currentWeekWinningCategory: PromptCategory | null;
   myCheckin: WeeklyCheckin | null;
   partnerCheckin: WeeklyCheckin | null;
   partnerHasAnswered: boolean;

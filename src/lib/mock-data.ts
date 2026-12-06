@@ -646,6 +646,24 @@ export const DEMO_COUPLE_CONTEXT: CoupleSpaceContext = {
       },
     },
   ],
+  entryComments: [
+    {
+      id: 'cmt-demo-1',
+      relationship_id: 'rel-demo-8f92a1',
+      target_type: 'memory',
+      target_id: 'mem-01',
+      user_id: 'user-ios-02',
+      author_name: 'Sofía',
+      feeling_badge: 'Paz total 🤍',
+      comment_text:
+        'Ese día frente al mar sentí una calma que no había sentido en años. Gracias por ese viaje.',
+      created_at: new Date().toISOString(),
+    },
+  ],
+  totalPromptsCount: 72,
+  nextWeekVotes: [],
+  currentWeekWinningCategory: null,
+  dailySongs: [],
   myAdventCalendar: DEMO_MY_ADVENT_CALENDAR,
   partnerAdventCalendar: DEMO_PARTNER_ADVENT_CALENDAR,
 };
