@@ -46,6 +46,10 @@ export function CalendarDatesModule({
 }: CalendarDatesModuleProps) {
   const [datesMet, setDatesMet] = useState<DateMet[]>(initialDatesMet);
 
+  useEffect(() => {
+    setDatesMet(initialDatesMet);
+  }, [initialDatesMet]);
+
   // Mes y año visualizados (permite ir a Octubre, Noviembre o cualquier mes pasado/futuro)
   const initialDate = new Date(initialNowIso);
   const [viewYear, setViewYear] = useState<number>(initialDate.getFullYear());

@@ -96,6 +96,13 @@ export function AdventCalendarModule({
     initialPartnerCalendar
   );
 
+  useEffect(() => {
+    if (!isDemoMode) {
+      setMyCalendar(initialMyCalendar);
+      setPartnerCalendar(initialPartnerCalendar);
+    }
+  }, [initialMyCalendar, initialPartnerCalendar, isDemoMode]);
+
   const [editingDay, setEditingDay] = useState<AdventDay | null>(null);
 
   // Estado de animación teatral de apertura antes de mostrar el modal
@@ -170,26 +177,22 @@ export function AdventCalendarModule({
     nextPalette: AdventColorPalette,
     nextStyle: AdventDoorStyle
   ) => {
-    const updater = (cal: AdventCalendar): AdventCalendar => ({
-      ...cal,
+    // Solo el creador del calendario puede elegir y guardar su diseño
+    if (perspective !== 'creator') return;
+
+    const updated: AdventCalendar = {
+      ...myCalendar,
       color_palette: nextPalette,
       door_style: nextStyle,
-    });
-
-    if (perspective === 'creator') {
-      const updated = updater(myCalendar);
-      setMyCalendar(updated);
-      startTransition(async () => {
-        await updateAdventThemeAction({
-          calendarId: updated.id,
-          colorPalette: nextPalette,
-          doorStyle: nextStyle,
-        });
+    };
+    setMyCalendar(updated);
+    startTransition(async () => {
+      await updateAdventThemeAction({
+        calendarId: updated.id,
+        colorPalette: nextPalette,
+        doorStyle: nextStyle,
       });
-    } else {
-      const updated = updater(partnerCalendar);
-      setPartnerCalendar(updated);
-    }
+    });
   };
 
   const handleDoorTap = (day: AdventDay, shape: SingleCapsuleShape) => {
@@ -313,6 +316,7 @@ export function AdventCalendarModule({
           type="button"
           onClick={() => {
             setPerspective('recipient');
+            setShowThemePanel(false);
             setLockedAttemptNotice(null);
           }}
           className={`relative py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
@@ -381,20 +385,29 @@ export function AdventCalendarModule({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowThemePanel((v) => !v)}
-            title="Cambiar paleta o estilo de puertas"
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/85 border ${theme.boardBorder} ${theme.primaryText} text-xs font-semibold shrink-0 shadow-2xs`}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Tema</span>
-          </button>
+          {perspective === 'creator' ? (
+            <button
+              type="button"
+              onClick={() => setShowThemePanel((v) => !v)}
+              title="Elegir paleta y estilo de puertas para tu pareja"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-white/85 border ${theme.boardBorder} ${theme.primaryText} text-xs font-semibold shrink-0 shadow-2xs`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Tema</span>
+            </button>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-white/75 border ${theme.boardBorder} ${theme.mutedText} text-[10px] font-semibold shrink-0`}
+            >
+              <Palette className="w-3 h-3" />
+              <span>Diseño de {partnerName}</span>
+            </span>
+          )}
         </div>
 
-        {/* Panel Personalizador de Paleta y Formas */}
+        {/* Panel Personalizador de Paleta y Formas (solo visible para el creador) */}
         <AnimatePresence>
-          {showThemePanel && (
+          {perspective === 'creator' && showThemePanel && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}

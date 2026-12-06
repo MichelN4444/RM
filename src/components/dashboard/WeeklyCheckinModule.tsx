@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Lock,
@@ -90,6 +90,14 @@ export function WeeklyCheckinModule({
   const [answerText, setAnswerText] = useState('');
   const [moodRating, setMoodRating] = useState<number>(5);
   const [votes, setVotes] = useState<WeeklyTopicVote[]>(initialNextWeekVotes);
+
+  useEffect(() => {
+    setMyCheckin(initialMyCheckin);
+  }, [initialMyCheckin]);
+
+  useEffect(() => {
+    setVotes(initialNextWeekVotes);
+  }, [initialNextWeekVotes]);
   const [isPending, startTransition] = useTransition();
   const [isVoting, startVoteTransition] = useTransition();
 

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart,
@@ -26,6 +27,7 @@ import { TimelineMemoriesModule } from './TimelineMemoriesModule';
 import { CoupleDossierModule } from './CoupleDossierModule';
 import { WeeklyCheckinModule } from './WeeklyCheckinModule';
 import { AdventCalendarModule } from '@/components/advent/AdventCalendarModule';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { formatDisplayName } from '@/lib/utils';
 import type { CoupleSpaceContext, EntryComment } from '@/types/database';
 
@@ -46,12 +48,161 @@ export function RomanticDashboard({
   context,
   initialNowIso,
 }: RomanticDashboardProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveModuleTab>('home');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date(initialNowIso));
   const [entryComments, setEntryComments] = useState<EntryComment[]>(
     context.entryComments || []
   );
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setEntryComments(context.entryComments || []);
+  }, [context.entryComments]);
+
+  // Sincronización global en tiempo real (Supabase Realtime) + refresco al volver a la app
+  useEffect(() => {
+    if (!context.isConfigured || !isSupabaseConfigured()) return;
+
+    const scheduleRefresh = () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = setTimeout(() => {
+        router.refresh();
+      }, 250);
+    };
+
+    const supabase = createClient();
+    const relId = context.relationship.id;
+    const partnerId = context.partnerUser?.id;
+
+    let channel = supabase
+      .channel(`couple-live-${relId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'memories',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'dates_met',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'entry_comments',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'daily_songs',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'weekly_checkins',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'weekly_topic_votes',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'advent_calendars',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'advent_days',
+          filter: `relationship_id=eq.${relId}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'relationships',
+          filter: `id=eq.${relId}`,
+        },
+        scheduleRefresh
+      );
+
+    if (partnerId) {
+      channel = channel.on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${partnerId}`,
+        },
+        scheduleRefresh
+      );
+    }
+
+    channel.subscribe();
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleRefresh();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+    window.addEventListener('online', scheduleRefresh);
+
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibilityOrOnline
+      );
+      window.removeEventListener('online', scheduleRefresh);
+      supabase.removeChannel(channel);
+    };
+  }, [context.isConfigured, context.relationship.id, context.partnerUser?.id, router]);
 
   useEffect(() => {
     setNow(new Date());

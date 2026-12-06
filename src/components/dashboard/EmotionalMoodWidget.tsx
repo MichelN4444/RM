@@ -89,6 +89,19 @@ export function EmotionalMoodWidget({
   const [justUpdated, setJustUpdated] = useState(false);
   const [isPending, startTransition] = useTransition();
 
+  // Sincronizar con props frescas cuando router.refresh() trae cambios del servidor
+  useEffect(() => {
+    setSelectedMood(currentUser.current_mood || 'loved');
+    setMyNote(currentUser.mood_note || '');
+  }, [currentUser.current_mood, currentUser.mood_note]);
+
+  useEffect(() => {
+    if (partnerUser?.current_mood) {
+      setLivePartnerMood(partnerUser.current_mood);
+    }
+    setLivePartnerNote(partnerUser?.mood_note || null);
+  }, [partnerUser?.current_mood, partnerUser?.mood_note]);
+
   const partnerDisplayName = partnerUser
     ? formatDisplayName(partnerUser.full_name)
     : 'Tu Pareja';

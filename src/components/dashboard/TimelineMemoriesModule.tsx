@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useTransition } from 'react';
+import React, { useEffect, useState, useMemo, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -76,6 +76,9 @@ export function TimelineMemoriesModule({
   onViewAll,
 }: TimelineMemoriesModuleProps) {
   const [memories, setMemories] = useState<Memory[]>(initialMemories);
+  useEffect(() => {
+    setMemories(initialMemories);
+  }, [initialMemories]);
   const [selectedTag, setSelectedTag] = useState<string>('todos');
   const [selectedYear, setSelectedYear] = useState<string>('todos');
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);

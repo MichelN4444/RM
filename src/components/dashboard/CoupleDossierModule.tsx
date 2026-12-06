@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -168,6 +168,11 @@ export function CoupleDossierModule({
 }: CoupleDossierModuleProps) {
   const [meState, setMeState] = useState<Profile>(currentUser);
   const [partnerState, setPartnerState] = useState<Profile | null>(partnerUser);
+
+  useEffect(() => {
+    setMeState(currentUser);
+    setPartnerState(partnerUser);
+  }, [currentUser, partnerUser]);
   const [selectedPerson, setSelectedPerson] = useState<'partner' | 'me'>(
     partnerUser ? 'partner' : 'me'
   );

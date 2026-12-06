@@ -4,6 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
+import {
+  isEmailNotificationsConfigured,
+  sendNotificationEmail,
+} from '@/lib/mailer';
 import type {
   AdventAttachment,
   AdventColorPalette,
@@ -401,9 +405,9 @@ export async function updateEmotionalMoodAction(
 
   if (error) return { ok: false, error: error.message };
 
-  // Notificación opcional por correo gratuita vía Resend API (si RESEND_API_KEY está configurada)
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (resendKey) {
+  // Notificación opcional por correo gratuita (Gmail SMTP o Resend)
+  const emailConfigured = isEmailNotificationsConfigured();
+  if (emailConfigured) {
     try {
       const { data: myMembership } = await supabase
         .from('relationship_members')
@@ -429,33 +433,22 @@ export async function updateEmotionalMoodAction(
           const senderName = me?.full_name || 'Tu pareja';
           const moodText = MOOD_LABELS_ES[mood] || mood;
           const siteUrl = await resolveSiteUrl();
-          const fromEmail =
-            process.env.RESEND_FROM_EMAIL?.trim() ||
-            'Nuestra Historia <onboarding@resend.dev>';
 
-          await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${resendKey}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: fromEmail,
-              to: [partner.email],
-              subject: `💌 ${senderName} actualizó cómo se siente hoy: ${moodText}`,
-              html: `
-                <div style="font-family: Georgia, serif; background:#FAF7F5; padding:28px; color:#231917; border-radius:20px; max-width:460px; margin:0 auto; border:1px solid #EFE6E2;">
-                  <p style="font-size:12px; text-transform:uppercase; letter-spacing:1.5px; color:#8C4A52; margin:0 0 8px;">Sintonía Emocional · Nuestra Historia</p>
-                  <h2 style="margin:0 0 12px; font-size:20px;">${senderName} hoy se siente: ${moodText}</h2>
-                  ${
-                    cleanNote
-                      ? `<p style="background:#FFFFFF; padding:14px; border-radius:14px; border:1px solid #E9DFDA; font-style:italic; margin:0 0 16px;">“${cleanNote}”</p>`
-                      : ''
-                  }
-                  <a href="${siteUrl}" style="display:inline-block; background:#8C4A52; color:#FFFFFF; text-decoration:none; padding:10px 18px; border-radius:12px; font-family:sans-serif; font-size:13px; font-weight:600;">Abrir Nuestra Historia →</a>
-                </div>
-              `,
-            }),
+          await sendNotificationEmail({
+            to: partner.email,
+            subject: `💌 ${senderName} actualizó cómo se siente hoy: ${moodText}`,
+            html: `
+              <div style="font-family: Georgia, serif; background:#FAF7F5; padding:28px; color:#231917; border-radius:20px; max-width:460px; margin:0 auto; border:1px solid #EFE6E2;">
+                <p style="font-size:12px; text-transform:uppercase; letter-spacing:1.5px; color:#8C4A52; margin:0 0 8px;">Sintonía Emocional · Nuestra Historia</p>
+                <h2 style="margin:0 0 12px; font-size:20px;">${senderName} hoy se siente: ${moodText}</h2>
+                ${
+                  cleanNote
+                    ? `<p style="background:#FFFFFF; padding:14px; border-radius:14px; border:1px solid #E9DFDA; font-style:italic; margin:0 0 16px;">“${cleanNote}”</p>`
+                    : ''
+                }
+                <a href="${siteUrl}" style="display:inline-block; background:#8C4A52; color:#FFFFFF; text-decoration:none; padding:10px 18px; border-radius:12px; font-family:sans-serif; font-size:13px; font-weight:600;">Abrir Nuestra Historia →</a>
+              </div>
+            `,
           });
         }
       }
@@ -465,7 +458,7 @@ export async function updateEmotionalMoodAction(
   }
 
   revalidatePath('/');
-  return { ok: true, emailConfigured: Boolean(resendKey) };
+  return { ok: true, emailConfigured };
 }
 
 export async function registerDateMetAction(input: {

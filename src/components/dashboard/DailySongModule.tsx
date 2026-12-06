@@ -43,6 +43,9 @@ export function DailySongModule({
   compactFloatingOnly = false,
 }: DailySongModuleProps) {
   const [songs, setSongs] = useState<DailySong[]>(initialSongs);
+  useEffect(() => {
+    setSongs(initialSongs);
+  }, [initialSongs]);
   const [now, setNow] = useState<Date>(() => new Date(initialNowIso));
   const [isPlaying, setIsPlaying] = useState(false);
   const [waitingFirstTouch, setWaitingFirstTouch] = useState(false);
