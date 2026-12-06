@@ -19,6 +19,8 @@ import {
   Trash2,
   Calendar,
   Pencil,
+  Play,
+  Film,
 } from 'lucide-react';
 import {
   createMemoryAction,
@@ -26,7 +28,11 @@ import {
   toggleMemoryFavoriteAction,
   updateMemoryAction,
 } from '@/app/actions/couple-actions';
-import { uploadCouplePhoto } from '@/lib/media-upload';
+import {
+  isVideoFile,
+  isVideoMediaUrl,
+  uploadCoupleMedia,
+} from '@/lib/media-upload';
 import { MutualCommentsSection } from './MutualCommentsSection';
 import type { EntryComment, Memory, MemoryEntryType } from '@/types/database';
 
@@ -55,6 +61,7 @@ interface SelectedPhotoDraft {
   id: string;
   file: File;
   previewUrl: string;
+  isVideo: boolean;
 }
 
 export function TimelineMemoriesModule({
@@ -173,6 +180,7 @@ export function TimelineMemoriesModule({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       file,
       previewUrl: URL.createObjectURL(file),
+      isVideo: isVideoFile(file),
     }));
 
     setPhotoDrafts((prev) => [...prev, ...accepted]);
@@ -207,11 +215,14 @@ export function TimelineMemoriesModule({
 
     if (photoDrafts.length > 0) {
       for (let i = 0; i < photoDrafts.length; i++) {
+        const currentDraft = photoDrafts[i];
         setUploadStatusText(
-          `Optimizando y subiendo foto ${i + 1} de ${photoDrafts.length}...`
+          currentDraft.isVideo
+            ? `Subiendo video ${i + 1} de ${photoDrafts.length}...`
+            : `Optimizando y subiendo foto ${i + 1} de ${photoDrafts.length}...`
         );
-        const res = await uploadCouplePhoto({
-          file: photoDrafts[i].file,
+        const res = await uploadCoupleMedia({
+          file: currentDraft.file,
           relationshipId,
           folder: 'memories',
         });
@@ -410,54 +421,89 @@ export function TimelineMemoriesModule({
               </div>
             </div>
 
-            {/* Fotografías existentes + nuevas seleccionadas */}
+            {/* Fotografías y videos existentes + nuevos seleccionados */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-[#5C4B47]">
-                  Fotografías del momento (hasta 6 fotos)
+                  Fotos y videos del momento (hasta 6 archivos)
                 </label>
                 <span className="text-[11px] text-[#8C4A52] font-medium">
-                  {totalSelectedPhotosCount}/6 fotos
+                  {totalSelectedPhotosCount}/6 archivos
                 </span>
               </div>
 
               {totalSelectedPhotosCount > 0 ? (
                 <div className="grid grid-cols-3 gap-2.5">
-                  {existingMediaUrls.map((url) => (
-                    <div
-                      key={url}
-                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5]"
-                    >
-                      <img
-                        src={url}
-                        alt="Foto guardada"
-                        className="w-full h-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeExistingPhoto(url)}
-                        aria-label="Quitar foto"
-                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
+                  {existingMediaUrls.map((url) => {
+                    const isVid = isVideoMediaUrl(url);
+                    return (
+                      <div
+                        key={url}
+                        className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] bg-black/5"
                       >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        {isVid ? (
+                          <>
+                            <video
+                              src={`${url}#t=0.001`}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[9px] font-semibold inline-flex items-center gap-0.5">
+                              <Film className="w-2.5 h-2.5" />
+                              Video
+                            </span>
+                          </>
+                        ) : (
+                          <img
+                            src={url}
+                            alt="Foto guardada"
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeExistingPhoto(url)}
+                          aria-label="Quitar archivo"
+                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
 
                   {photoDrafts.map((draft) => (
                     <div
                       key={draft.id}
-                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5]"
+                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] bg-black/5"
                     >
-                      <img
-                        src={draft.previewUrl}
-                        alt="Nueva foto"
-                        className="w-full h-full object-cover"
-                      />
+                      {draft.isVideo ? (
+                        <>
+                          <video
+                            src={`${draft.previewUrl}#t=0.001`}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[9px] font-semibold inline-flex items-center gap-0.5">
+                            <Film className="w-2.5 h-2.5" />
+                            Video
+                          </span>
+                        </>
+                      ) : (
+                        <img
+                          src={draft.previewUrl}
+                          alt="Nueva foto"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() => removeDraftPhoto(draft.id)}
-                        aria-label="Quitar foto"
+                        aria-label="Quitar archivo"
                         className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -473,7 +519,7 @@ export function TimelineMemoriesModule({
                       </span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,video/mp4,video/quicktime,video/webm,video/*"
                         multiple
                         onChange={handlePhotosPicked}
                         className="hidden"
@@ -487,14 +533,14 @@ export function TimelineMemoriesModule({
                     <ImagePlus className="w-5 h-5" />
                   </div>
                   <span className="text-xs font-semibold text-[#8C4A52]">
-                    Toca para elegir fotos de tu galería o cámara
+                    Toca para elegir fotos o videos de tu galería
                   </span>
                   <span className="text-[11px] text-[#7D6C67]">
-                    Cualquiera de los dos puede sumar más fotos después
+                    Soporta fotos HD y clips de video (.mp4 / .mov)
                   </span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,video/mp4,video/quicktime,video/webm,video/*"
                     multiple
                     onChange={handlePhotosPicked}
                     className="hidden"
@@ -767,43 +813,75 @@ export function TimelineMemoriesModule({
                   </div>
                 </div>
 
-                {/* Galería Visual Adaptativa */}
+                {/* Galería Visual Adaptativa (Soporta Fotos y Videos combinados) */}
                 {photos.length === 1 && (
-                  <div
-                    onClick={() =>
-                      setLightbox({ urls: photos, index: 0, title: item.title })
-                    }
-                    className="cursor-pointer mt-3 rounded-2xl overflow-hidden border border-[#EFE6E2]"
-                  >
-                    <img
-                      src={photos[0]}
-                      alt={item.title}
-                      className="w-full max-h-72 object-cover hover:scale-[1.02] transition-transform duration-300"
-                    />
+                  <div className="mt-3 rounded-2xl overflow-hidden border border-[#EFE6E2]">
+                    {isVideoMediaUrl(photos[0]) ? (
+                      <video
+                        src={`${photos[0]}#t=0.001`}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-80 rounded-2xl bg-black"
+                      />
+                    ) : (
+                      <img
+                        src={photos[0]}
+                        alt={item.title}
+                        onClick={() =>
+                          setLightbox({
+                            urls: photos,
+                            index: 0,
+                            title: item.title,
+                          })
+                        }
+                        className="cursor-pointer w-full max-h-72 object-cover hover:scale-[1.02] transition-transform duration-300"
+                      />
+                    )}
                   </div>
                 )}
 
                 {photos.length === 2 && (
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    {photos.map((url, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() =>
-                          setLightbox({
-                            urls: photos,
-                            index: idx,
-                            title: item.title,
-                          })
-                        }
-                        className="cursor-pointer aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2]"
-                      >
-                        <img
-                          src={url}
-                          alt={`${item.title} ${idx + 1}`}
-                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-300"
-                        />
-                      </div>
-                    ))}
+                    {photos.map((url, idx) => {
+                      const isVid = isVideoMediaUrl(url);
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() =>
+                            setLightbox({
+                              urls: photos,
+                              index: idx,
+                              title: item.title,
+                            })
+                          }
+                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
+                        >
+                          {isVid ? (
+                            <>
+                              <video
+                                src={`${url}#t=0.001`}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                                <span className="w-10 h-10 rounded-full bg-black/65 text-white flex items-center justify-center">
+                                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                                </span>
+                              </span>
+                            </>
+                          ) : (
+                            <img
+                              src={url}
+                              alt={`${item.title} ${idx + 1}`}
+                              className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-300"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -817,17 +895,35 @@ export function TimelineMemoriesModule({
                           title: item.title,
                         })
                       }
-                      className="cursor-pointer col-span-2 row-span-2 rounded-2xl overflow-hidden border border-[#EFE6E2]"
+                      className="cursor-pointer relative col-span-2 row-span-2 rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
                     >
-                      <img
-                        src={photos[0]}
-                        alt={item.title}
-                        className="w-full h-full max-h-64 object-cover hover:scale-[1.02] transition-transform duration-300"
-                      />
+                      {isVideoMediaUrl(photos[0]) ? (
+                        <>
+                          <video
+                            src={`${photos[0]}#t=0.001`}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full max-h-64 object-cover"
+                          />
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                            <span className="w-11 h-11 rounded-full bg-black/65 text-white flex items-center justify-center">
+                              <Play className="w-5 h-5 fill-current ml-0.5" />
+                            </span>
+                          </span>
+                        </>
+                      ) : (
+                        <img
+                          src={photos[0]}
+                          alt={item.title}
+                          className="w-full h-full max-h-64 object-cover hover:scale-[1.02] transition-transform duration-300"
+                        />
+                      )}
                     </div>
                     {photos.slice(1, 3).map((url, idx) => {
                       const realIdx = idx + 1;
                       const extraCount = photos.length - 3;
+                      const isVid = isVideoMediaUrl(url);
                       return (
                         <div
                           key={realIdx}
@@ -838,15 +934,30 @@ export function TimelineMemoriesModule({
                               title: item.title,
                             })
                           }
-                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2]"
+                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
                         >
-                          <img
-                            src={url}
-                            alt={`${item.title} ${realIdx + 1}`}
-                            className="w-full h-full object-cover"
-                          />
+                          {isVid ? (
+                            <>
+                              <video
+                                src={`${url}#t=0.001`}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                                <Play className="w-5 h-5 text-white fill-current" />
+                              </span>
+                            </>
+                          ) : (
+                            <img
+                              src={url}
+                              alt={`${item.title} ${realIdx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
                           {idx === 1 && extraCount > 0 && (
-                            <div className="absolute inset-0 bg-black/50 text-white font-semibold text-sm flex items-center justify-center">
+                            <div className="absolute inset-0 bg-black/55 text-white font-semibold text-sm flex items-center justify-center">
                               +{extraCount}
                             </div>
                           )}
@@ -933,11 +1044,22 @@ export function TimelineMemoriesModule({
               onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-lg flex items-center justify-center"
             >
-              <img
-                src={lightbox.urls[lightbox.index]}
-                alt={lightbox.title}
-                className="max-h-[76dvh] w-auto rounded-2xl object-contain shadow-2xl"
-              />
+              {isVideoMediaUrl(lightbox.urls[lightbox.index]) ? (
+                <video
+                  key={lightbox.urls[lightbox.index]}
+                  src={lightbox.urls[lightbox.index]}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-h-[76dvh] w-full rounded-2xl bg-black shadow-2xl"
+                />
+              ) : (
+                <img
+                  src={lightbox.urls[lightbox.index]}
+                  alt={lightbox.title}
+                  className="max-h-[76dvh] w-auto rounded-2xl object-contain shadow-2xl"
+                />
+              )}
 
               {lightbox.urls.length > 1 && (
                 <>

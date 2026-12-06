@@ -244,8 +244,8 @@ CREATE POLICY "daily_songs_insert_max_7_days"
     WITH CHECK (
         public.is_relationship_member(relationship_id)
         AND created_by = auth.uid()
-        AND song_date >= CURRENT_DATE
-        AND song_date <= (CURRENT_DATE + INTERVAL '7 days')::DATE
+        AND song_date >= ((NOW() AT TIME ZONE 'America/Mexico_City')::DATE - INTERVAL '1 day')::DATE
+        AND song_date <= ((NOW() AT TIME ZONE 'America/Mexico_City')::DATE + INTERVAL '8 days')::DATE
     );
 
 DROP POLICY IF EXISTS "daily_songs_delete_own" ON public.daily_songs;
