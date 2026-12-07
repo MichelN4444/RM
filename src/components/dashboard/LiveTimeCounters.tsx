@@ -156,7 +156,7 @@ export function LiveTimeCounters({
           initial={{ opacity: 0, y: 14, scale: 0.99 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-          className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#8C4A52] via-[#733840] to-[#461F25] text-[#FAF7F5] p-5 sm:p-6 shadow-[0_22px_48px_-16px_rgba(140,74,82,0.5)]"
+          className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-nh-primary via-nh-primary-mid to-nh-primary-deep text-nh-bg p-5 sm:p-6 shadow-[0_22px_48px_-16px_rgba(var(--nh-glow-rgb),0.45)]"
         >
           {/* Resplandor ambiental animado sutil */}
           <motion.div
@@ -165,7 +165,7 @@ export function LiveTimeCounters({
               opacity: [0.12, 0.22, 0.12],
             }}
             transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-rose-200 blur-3xl pointer-events-none"
+            className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-nh-hero-tint blur-3xl pointer-events-none"
           />
 
           {/* Cabecera Espaciosa sin truncar nombres */}
@@ -176,7 +176,7 @@ export function LiveTimeCounters({
                 transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
                 className="inline-flex"
               >
-                <Heart className="w-3.5 h-3.5 fill-rose-200 text-rose-200 shrink-0" />
+                <Heart className="w-3.5 h-3.5 fill-nh-hero-tint text-nh-hero-tint shrink-0" />
               </motion.span>
               <span>
                 {displayMyName} & {displayPartnerName}
@@ -200,7 +200,7 @@ export function LiveTimeCounters({
                         onClick={() => setActiveClockView(key)}
                         className={`relative px-3 py-1 rounded-full transition-colors ${
                           active
-                            ? 'text-[#743941] font-semibold'
+                            ? 'text-nh-primary-hover font-semibold'
                             : 'text-white/80 hover:text-white'
                         }`}
                       >
@@ -212,7 +212,7 @@ export function LiveTimeCounters({
                               stiffness: 400,
                               damping: 30,
                             }}
-                            className="absolute inset-0 rounded-full bg-[#FAF7F5]"
+                            className="absolute inset-0 rounded-full bg-nh-bg"
                           />
                         )}
                         <span className="relative z-10">{label}</span>
@@ -221,7 +221,7 @@ export function LiveTimeCounters({
                   })}
                 </div>
               ) : (
-                <span className="px-3 py-1 rounded-full bg-white/14 text-rose-100 text-[11px] font-medium whitespace-nowrap">
+                <span className="px-3 py-1 rounded-full bg-white/14 text-nh-hero-tint text-[11px] font-medium whitespace-nowrap">
                   Conociéndonos ✨
                 </span>
               )}
@@ -232,7 +232,7 @@ export function LiveTimeCounters({
                 onClick={() => openEditor()}
                 title="Editar fechas de nuestra historia"
                 aria-label="Editar fechas"
-                className="w-8 h-8 rounded-full bg-white/12 hover:bg-white/24 text-rose-100 flex items-center justify-center transition-colors shrink-0"
+                className="w-8 h-8 rounded-full bg-white/12 hover:bg-white/24 text-nh-hero-tint flex items-center justify-center transition-colors shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </motion.button>
@@ -242,7 +242,7 @@ export function LiveTimeCounters({
           {/* Contador Principal de Días Totales */}
           <div className="relative mt-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.14em] text-rose-100/80 font-medium">
+              <p className="text-[11px] uppercase tracking-[0.14em] text-nh-hero-tint/80 font-medium">
                 {isOfficial && activeClockView === 'anniversary'
                   ? 'Tiempo siendo novios'
                   : 'Desde que cruzamos caminos'}
@@ -254,13 +254,13 @@ export function LiveTimeCounters({
                 >
                   {displayedClock.totalDays.toLocaleString('es-MX')}
                 </span>
-                <span className="text-sm sm:text-base text-rose-100/90 font-medium">
+                <span className="text-sm sm:text-base text-nh-hero-tint/90 font-medium">
                   días juntos
                 </span>
               </div>
             </div>
 
-            <div className="text-right text-xs text-rose-100/85 ml-auto">
+            <div className="text-right text-xs text-nh-hero-tint/85 ml-auto">
               <span
                 suppressHydrationWarning
                 className="block font-semibold text-sm text-white"
@@ -268,7 +268,7 @@ export function LiveTimeCounters({
                 {displayedClock.years}a · {displayedClock.months}m ·{' '}
                 {displayedClock.days}d
               </span>
-              <span className="text-[11px] text-rose-200/75">
+              <span className="text-[11px] text-nh-hero-tint/75">
                 Precisión en vivo
               </span>
             </div>
@@ -283,7 +283,7 @@ export function LiveTimeCounters({
               >
                 {displayedClock.years * 12 + displayedClock.months}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-wider text-nh-hero-tint/75 mt-0.5 block">
                 Meses
               </span>
             </div>
@@ -294,7 +294,7 @@ export function LiveTimeCounters({
               >
                 {String(displayedClock.hours).padStart(2, '0')}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-wider text-nh-hero-tint/75 mt-0.5 block">
                 Horas
               </span>
             </div>
@@ -305,11 +305,11 @@ export function LiveTimeCounters({
               >
                 {String(displayedClock.minutes).padStart(2, '0')}
               </span>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/75 mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-wider text-nh-hero-tint/75 mt-0.5 block">
                 Minutos
               </span>
             </div>
-            <div className="rounded-2xl bg-white/16 backdrop-blur-xs px-2 py-3 text-center border border-rose-200/30 overflow-hidden">
+            <div className="rounded-2xl bg-white/16 backdrop-blur-xs px-2 py-3 text-center border border-nh-hero-tint/30 overflow-hidden">
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   key={displayedClock.seconds}
@@ -318,21 +318,21 @@ export function LiveTimeCounters({
                   exit={{ y: 10, opacity: 0 }}
                   transition={{ duration: 0.2 }}
                   suppressHydrationWarning
-                  className="block text-lg sm:text-xl font-mono font-semibold text-rose-100"
+                  className="block text-lg sm:text-xl font-mono font-semibold text-nh-hero-tint"
                 >
                   {String(displayedClock.seconds).padStart(2, '0')}
                 </motion.span>
               </AnimatePresence>
-              <span className="text-[10px] uppercase tracking-wider text-rose-100/80 mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-wider text-nh-hero-tint/80 mt-0.5 block">
                 Segs
               </span>
             </div>
           </div>
 
           {/* Barra comparativa secundaria */}
-          <div className="relative mt-4 pt-3.5 border-t border-white/12 flex flex-wrap items-center justify-between gap-2.5 text-xs text-rose-100/85">
+          <div className="relative mt-4 pt-3.5 border-t border-white/12 flex flex-wrap items-center justify-between gap-2.5 text-xs text-nh-hero-tint/85">
             <div className="flex items-center gap-1.5">
-              <Compass className="w-3.5 h-3.5 text-rose-200 shrink-0" />
+              <Compass className="w-3.5 h-3.5 text-nh-hero-tint shrink-0" />
               <span>
                 Conocidos hace{' '}
                 <strong suppressHydrationWarning>
@@ -343,7 +343,7 @@ export function LiveTimeCounters({
 
             {isOfficial ? (
               <div className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-rose-200 shrink-0" />
+                <Clock className="w-3.5 h-3.5 text-nh-hero-tint shrink-0" />
                 <span>
                   Novios hace{' '}
                   <strong suppressHydrationWarning>
@@ -357,7 +357,7 @@ export function LiveTimeCounters({
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.96 }}
                 onClick={() => openEditor(true)}
-                className="px-3.5 py-1.5 rounded-full bg-[#FAF7F5] text-[#743941] text-xs font-semibold hover:bg-white transition-colors shadow-xs"
+                className="px-3.5 py-1.5 rounded-full bg-nh-bg text-nh-primary-hover text-xs font-semibold hover:bg-white transition-colors shadow-xs"
               >
                 ¿Ya son novios? Registrar ♥
               </motion.button>
@@ -370,45 +370,45 @@ export function LiveTimeCounters({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.06, type: 'spring', stiffness: 280, damping: 26 }}
-          className="rounded-[26px] bg-white p-4 sm:p-5 border border-[#EFE6E2] shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+          className="rounded-[26px] bg-white p-4 sm:p-5 border border-nh-border shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-nh-primary/10 text-nh-primary flex items-center justify-center shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52] whitespace-nowrap">
+                <span className="text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full bg-nh-surface text-nh-primary whitespace-nowrap">
                   Próximo Hito
                 </span>
                 <span
                   suppressHydrationWarning
-                  className="text-xs font-medium text-[#7D6C67] whitespace-nowrap"
+                  className="text-xs font-medium text-nh-muted whitespace-nowrap"
                 >
                   {nextMilestone.formattedDate}
                 </span>
               </div>
-              <p className="text-sm sm:text-base font-serif font-semibold text-[#231917] mt-1">
+              <p className="text-sm sm:text-base font-serif font-semibold text-nh-ink mt-1">
                 {nextMilestone.title}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#F5EFEA] shrink-0">
-            <span className="text-[11px] text-[#7D6C67] sm:hidden">
+          <div className="flex items-center justify-between sm:justify-end pt-2.5 sm:pt-0 border-t sm:border-t-0 border-nh-surface shrink-0">
+            <span className="text-[11px] text-nh-muted sm:hidden">
               Tiempo restante
             </span>
-            <div className="inline-flex items-baseline gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5]">
-              <Sparkles className="w-3.5 h-3.5 text-[#8C4A52] self-center" />
+            <div className="inline-flex items-baseline gap-1.5 px-3.5 py-1.5 rounded-xl bg-nh-bg border border-nh-border-strong">
+              <Sparkles className="w-3.5 h-3.5 text-nh-primary self-center" />
               <span
                 suppressHydrationWarning
-                className="text-base font-mono font-bold text-[#8C4A52]"
+                className="text-base font-mono font-bold text-nh-primary"
               >
                 {nextMilestone.daysLeft}d
               </span>
               <span
                 suppressHydrationWarning
-                className="text-xs font-mono text-[#6E5D59]"
+                className="text-xs font-mono text-nh-muted-dark"
               >
                 {nextMilestone.hoursLeft}h {nextMilestone.minutesLeft}m
               </span>
@@ -432,28 +432,28 @@ export function LiveTimeCounters({
               exit={{ opacity: 0, y: 40, scale: 0.98 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               onSubmit={handleSaveDates}
-              className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-[#EFE6E2] space-y-4"
+              className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-nh-border space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-serif font-semibold text-[#231917]">
+                  <h3 className="text-base font-serif font-semibold text-nh-ink">
                     Editar fechas de nuestra historia
                   </h3>
-                  <p className="text-xs text-[#7D6C67]">
+                  <p className="text-xs text-nh-muted">
                     Puedes actualizarlas o activar su noviazgo cuando quieran
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="p-2 rounded-full bg-[#FAF7F5] text-[#6E5D59] hover:text-[#231917]"
+                  className="p-2 rounded-full bg-nh-bg text-nh-muted-dark hover:text-nh-ink"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                   Nombre de su bitácora
                 </label>
                 <input
@@ -461,12 +461,12 @@ export function LiveTimeCounters({
                   required
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-sm focus:outline-none focus:border-[#8C4A52]"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-sm focus:outline-none focus:border-nh-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                   Día en que se conocieron
                 </label>
                 <input
@@ -474,22 +474,22 @@ export function LiveTimeCounters({
                   required
                   value={editMeetingYmd}
                   onChange={(e) => setEditMeetingYmd(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-sm focus:outline-none focus:border-[#8C4A52]"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-sm focus:outline-none focus:border-nh-primary"
                 />
               </div>
 
               <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-[#5C4B47]">
+                <label className="block text-xs font-medium text-nh-muted-dark">
                   Estado actual de su relación
                 </label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F5EFEA] text-xs font-medium">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-nh-surface text-xs font-medium">
                   <button
                     type="button"
                     onClick={() => setEditIsOfficial(false)}
                     className={`py-2 rounded-xl transition-all ${
                       !editIsOfficial
-                        ? 'bg-white text-[#8C4A52] shadow-xs font-semibold'
-                        : 'text-[#6E5D59]'
+                        ? 'bg-white text-nh-primary shadow-xs font-semibold'
+                        : 'text-nh-muted-dark'
                     }`}
                   >
                     Aún no somos novios
@@ -499,8 +499,8 @@ export function LiveTimeCounters({
                     onClick={() => setEditIsOfficial(true)}
                     className={`py-2 rounded-xl transition-all ${
                       editIsOfficial
-                        ? 'bg-white text-[#8C4A52] shadow-xs font-semibold'
-                        : 'text-[#6E5D59]'
+                        ? 'bg-white text-nh-primary shadow-xs font-semibold'
+                        : 'text-nh-muted-dark'
                     }`}
                   >
                     ¡Ya somos novios!
@@ -509,7 +509,7 @@ export function LiveTimeCounters({
 
                 {editIsOfficial ? (
                   <div>
-                    <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                    <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                       Fecha oficial de inicio de noviazgo
                     </label>
                     <input
@@ -517,11 +517,11 @@ export function LiveTimeCounters({
                       required
                       value={editAnnivYmd}
                       onChange={(e) => setEditAnnivYmd(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-sm focus:outline-none focus:border-[#8C4A52]"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-sm focus:outline-none focus:border-nh-primary"
                     />
                   </div>
                 ) : (
-                  <p className="text-[11px] text-[#6E5D59] bg-[#FAF7F5] p-3 rounded-2xl border border-[#E9DFDA]">
+                  <p className="text-[11px] text-nh-muted-dark bg-nh-bg p-3 rounded-2xl border border-nh-border-strong">
                     El contador mostrará en vivo los días desde que se conocieron
                     y dejará libre la fecha de noviazgo para cuando llegue el
                     gran día ♥
@@ -538,7 +538,7 @@ export function LiveTimeCounters({
               <button
                 type="submit"
                 disabled={isPending}
-                className="w-full py-3.5 rounded-2xl bg-[#8C4A52] hover:bg-[#773B43] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                className="w-full py-3.5 rounded-2xl bg-nh-primary hover:bg-nh-primary-hover text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
               >
                 <Check className="w-4 h-4" />
                 <span>

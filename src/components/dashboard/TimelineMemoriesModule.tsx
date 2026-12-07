@@ -340,12 +340,12 @@ export function TimelineMemoriesModule({
       {/* Cabecera de Línea del Tiempo */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base sm:text-lg font-serif font-semibold text-[#231917]">
+          <h2 className="text-base sm:text-lg font-serif font-semibold text-nh-ink">
             {compactFeedMode
               ? 'Línea del Tiempo Reciente'
               : 'Álbum de Memorias y Línea del Tiempo'}
           </h2>
-          <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
+          <p className="text-xs text-nh-muted mt-0.5 leading-relaxed">
             Recuerdos editables por ambos y espacio para comentar cómo se
             sintieron
           </p>
@@ -355,7 +355,7 @@ export function TimelineMemoriesModule({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-semibold text-[#8C4A52] hover:underline shrink-0 pt-1"
+            className="text-xs font-semibold text-nh-primary hover:underline shrink-0 pt-1"
           >
             Ver álbum →
           </button>
@@ -364,7 +364,7 @@ export function TimelineMemoriesModule({
             type="button"
             whileTap={{ scale: 0.95 }}
             onClick={startCreatingNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Subir memoria</span>
@@ -380,10 +380,10 @@ export function TimelineMemoriesModule({
             animate={{ opacity: 1, y: 0, height: 'auto' }}
             exit={{ opacity: 0, y: -8, height: 0 }}
             onSubmit={handlePublishOrUpdateMemory}
-            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-sm space-y-4 overflow-hidden"
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-sm space-y-4 overflow-hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#8C4A52] flex items-center gap-1.5">
+              <span className="text-xs font-bold text-nh-primary flex items-center gap-1.5">
                 <Camera className="w-4 h-4" />
                 {editingMemoryId
                   ? 'Editar / Complementar recuerdo entre ambos'
@@ -405,8 +405,8 @@ export function TimelineMemoriesModule({
                       onClick={() => setEntryType(type)}
                       className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-colors ${
                         entryType === type
-                          ? 'bg-[#8C4A52] text-white'
-                          : 'bg-[#FAF7F5] text-[#6E5D59]'
+                          ? 'bg-nh-primary text-white'
+                          : 'bg-nh-bg text-nh-muted-dark'
                       }`}
                     >
                       {label}
@@ -417,7 +417,7 @@ export function TimelineMemoriesModule({
                   type="button"
                   onClick={resetForm}
                   aria-label="Cerrar editor"
-                  className="p-1.5 rounded-full bg-[#FAF7F5] text-[#6E5D59]"
+                  className="p-1.5 rounded-full bg-nh-bg text-nh-muted-dark"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -427,10 +427,10 @@ export function TimelineMemoriesModule({
             {/* Fotografías y videos existentes + nuevos seleccionados */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[#5C4B47]">
+                <label className="text-xs font-medium text-nh-muted-dark">
                   Fotos y videos del momento (hasta 6 archivos)
                 </label>
-                <span className="text-[11px] text-[#8C4A52] font-medium">
+                <span className="text-[11px] text-nh-primary font-medium">
                   {totalSelectedPhotosCount}/6 archivos
                 </span>
               </div>
@@ -442,7 +442,7 @@ export function TimelineMemoriesModule({
                     return (
                       <div
                         key={url}
-                        className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] bg-black/5"
+                        className="relative aspect-square rounded-2xl overflow-hidden border border-nh-border-strong bg-black/5"
                       >
                         {isVid ? (
                           <>
@@ -480,7 +480,7 @@ export function TimelineMemoriesModule({
                   {photoDrafts.map((draft) => (
                     <div
                       key={draft.id}
-                      className="relative aspect-square rounded-2xl overflow-hidden border border-[#E6DAD5] bg-black/5"
+                      className="relative aspect-square rounded-2xl overflow-hidden border border-nh-border-strong bg-black/5"
                     >
                       {draft.isVideo ? (
                         <>
@@ -515,7 +515,7 @@ export function TimelineMemoriesModule({
                   ))}
 
                   {totalSelectedPhotosCount < 6 && (
-                    <label className="cursor-pointer aspect-square rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F3EAE6] flex flex-col items-center justify-center gap-1 text-[#8C4A52] transition-colors">
+                    <label className="cursor-pointer aspect-square rounded-2xl border-2 border-dashed border-nh-border-strong bg-nh-bg hover:bg-[#F3EAE6] flex flex-col items-center justify-center gap-1 text-nh-primary transition-colors">
                       <Plus className="w-5 h-5" />
                       <span className="text-[10px] font-semibold">
                         Añadir más
@@ -531,14 +531,14 @@ export function TimelineMemoriesModule({
                   )}
                 </div>
               ) : (
-                <label className="cursor-pointer w-full py-6 px-4 rounded-2xl border-2 border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F5ECE8] transition-colors flex flex-col items-center justify-center gap-1.5 text-center">
-                  <div className="w-10 h-10 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center">
+                <label className="cursor-pointer w-full py-6 px-4 rounded-2xl border-2 border-dashed border-nh-border-strong bg-nh-bg hover:bg-[#F5ECE8] transition-colors flex flex-col items-center justify-center gap-1.5 text-center">
+                  <div className="w-10 h-10 rounded-2xl bg-nh-primary/10 text-nh-primary flex items-center justify-center">
                     <ImagePlus className="w-5 h-5" />
                   </div>
-                  <span className="text-xs font-semibold text-[#8C4A52]">
+                  <span className="text-xs font-semibold text-nh-primary">
                     Toca para elegir fotos o videos de tu galería
                   </span>
-                  <span className="text-[11px] text-[#7D6C67]">
+                  <span className="text-[11px] text-nh-muted">
                     Soporta fotos HD y clips de video (.mp4 / .mov)
                   </span>
                   <input
@@ -558,7 +558,7 @@ export function TimelineMemoriesModule({
               placeholder="Título del recuerdo..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
+              className="w-full px-4 py-3 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs sm:text-sm focus:outline-none focus:border-nh-primary"
             />
 
             <textarea
@@ -566,29 +566,29 @@ export function TimelineMemoriesModule({
               placeholder="Historia del momento (ambos pueden complementarla)..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
+              className="w-full px-4 py-3 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs sm:text-sm focus:outline-none focus:border-nh-primary"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="relative">
-                <Calendar className="w-4 h-4 text-[#8C4A52] absolute left-3.5 top-3" />
+                <Calendar className="w-4 h-4 text-nh-primary absolute left-3.5 top-3" />
                 <input
                   type="date"
                   required
                   value={memoryDate}
                   onChange={(e) => setMemoryDate(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
                 />
               </div>
 
               <div className="relative">
-                <MapPin className="w-4 h-4 text-[#8C4A52] absolute left-3.5 top-3" />
+                <MapPin className="w-4 h-4 text-nh-primary absolute left-3.5 top-3" />
                 <input
                   type="text"
                   placeholder="Lugar (ej. Coyoacán, Café...)"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
                 />
               </div>
             </div>
@@ -603,8 +603,8 @@ export function TimelineMemoriesModule({
                     onClick={() => toggleChosenTag(tag)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
                       active
-                        ? 'bg-[#8C4A52]/12 text-[#8C4A52] border-[#8C4A52]'
-                        : 'bg-[#FAF7F5] text-[#6E5D59] border-[#E6DAD5]'
+                        ? 'bg-nh-primary/12 text-nh-primary border-nh-primary'
+                        : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
                     }`}
                   >
                     #{tag}
@@ -621,13 +621,13 @@ export function TimelineMemoriesModule({
 
             {isUploading && (
               <div className="space-y-1.5">
-                <div className="flex justify-between text-[11px] text-[#8C4A52] font-medium">
+                <div className="flex justify-between text-[11px] text-nh-primary font-medium">
                   <span>{uploadStatusText || 'Procesando...'}</span>
                   <span>{uploadProgress}%</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-[#F2EAE6] overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-nh-surface-2 overflow-hidden">
                   <div
-                    className="h-full bg-[#8C4A52] transition-all duration-200"
+                    className="h-full bg-nh-primary transition-all duration-200"
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
@@ -637,7 +637,7 @@ export function TimelineMemoriesModule({
             <button
               type="submit"
               disabled={isUploading}
-              className="w-full py-3.5 rounded-2xl bg-[#8C4A52] hover:bg-[#773B43] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+              className="w-full py-3.5 rounded-2xl bg-nh-primary hover:bg-nh-primary-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
             >
               <UploadCloud className="w-4 h-4" />
               <span>
@@ -662,8 +662,8 @@ export function TimelineMemoriesModule({
               onClick={() => setSelectedTag(tag)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                 selectedTag === tag
-                  ? 'bg-[#8C4A52] text-white shadow-2xs'
-                  : 'bg-white text-[#5C4B47] border border-[#E6DAD5]'
+                  ? 'bg-nh-primary text-white shadow-2xs'
+                  : 'bg-white text-nh-muted-dark border border-nh-border-strong'
               }`}
             >
               {tag === 'todos' ? 'Todos' : `#${tag}`}
@@ -675,13 +675,13 @@ export function TimelineMemoriesModule({
             onClick={() => setOnlyFavorites((v) => !v)}
             className={`px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1 border ${
               onlyFavorites
-                ? 'bg-rose-50 text-[#8C4A52] border-[#8C4A52]'
-                : 'bg-white text-[#5C4B47] border-[#E6DAD5]'
+                ? 'bg-rose-50 text-nh-primary border-nh-primary'
+                : 'bg-white text-nh-muted-dark border-nh-border-strong'
             }`}
           >
             <Heart
               className={`w-3 h-3 ${
-                onlyFavorites ? 'fill-[#8C4A52] text-[#8C4A52]' : ''
+                onlyFavorites ? 'fill-nh-primary text-nh-primary' : ''
               }`}
             />
             <span>Favoritos</span>
@@ -691,7 +691,7 @@ export function TimelineMemoriesModule({
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
             aria-label="Filtrar por año"
-            className="ml-auto px-3 py-1.5 rounded-full text-xs bg-white border border-[#E6DAD5] text-[#5C4B47]"
+            className="ml-auto px-3 py-1.5 rounded-full text-xs bg-white border border-nh-border-strong text-nh-muted-dark"
           >
             {years.map((y) => (
               <option key={y} value={y}>
@@ -704,15 +704,15 @@ export function TimelineMemoriesModule({
 
       {/* Estado vacío ilustrado */}
       {filteredMemories.length === 0 ? (
-        <div className="rounded-[28px] bg-white p-6 border border-[#EFE6E2] text-center space-y-3 shadow-2xs">
-          <div className="w-12 h-12 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center mx-auto">
+        <div className="rounded-[28px] bg-white p-6 border border-nh-border text-center space-y-3 shadow-2xs">
+          <div className="w-12 h-12 rounded-2xl bg-nh-primary/10 text-nh-primary flex items-center justify-center mx-auto">
             <ImagePlus className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-sm font-serif font-semibold text-[#231917]">
+            <p className="text-sm font-serif font-semibold text-nh-ink">
               Comiencen su álbum ilustrado juntos
             </p>
-            <p className="text-xs text-[#7D6C67] mt-1 max-w-xs mx-auto leading-relaxed">
+            <p className="text-xs text-nh-muted mt-1 max-w-xs mx-auto leading-relaxed">
               Suban las fotos de sus salidas y comenten ambos cómo se sintieron
               en cada fecha especial.
             </p>
@@ -726,15 +726,21 @@ export function TimelineMemoriesModule({
                 startCreatingNew();
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Subir nuestra primera foto</span>
           </button>
         </div>
       ) : (
-        /* Línea del Tiempo Continua con Edición Mutua y Comentarios */
-        <div className="relative pl-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E5D3CB] space-y-4">
+        /* Línea del Tiempo Continua en Móvil y Cuadrícula Editorial en Tablet/Laptop */
+        <div
+          className={
+            compactFeedMode
+              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start'
+              : "relative pl-5 lg:pl-0 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-nh-border-strong lg:before:hidden space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start"
+          }
+        >
           {filteredMemories.map((item) => {
             const isResilience = item.entry_type === 'resilience';
             const isMilestone = item.entry_type === 'milestone';
@@ -748,19 +754,21 @@ export function TimelineMemoriesModule({
                 key={item.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="relative rounded-[26px] bg-white p-4 sm:p-5 border border-[#EFE6E2] shadow-[0_8px_26px_-14px_rgba(35,25,23,0.1)]"
+                className="relative rounded-[26px] bg-white p-4 sm:p-5 border border-nh-border shadow-[0_8px_26px_-14px_rgba(35,25,23,0.1)]"
               >
-                <span
-                  className={`absolute -left-[19px] top-6 w-3.5 h-3.5 rounded-full border-2 border-[#FAF7F5] ${
-                    isResilience
-                      ? 'bg-amber-600'
-                      : isMilestone
-                      ? 'bg-emerald-600'
-                      : 'bg-[#8C4A52]'
-                  }`}
-                />
+                {!compactFeedMode && (
+                  <span
+                    className={`lg:hidden absolute -left-[19px] top-6 w-3.5 h-3.5 rounded-full border-2 border-nh-bg ${
+                      isResilience
+                        ? 'bg-amber-600'
+                        : isMilestone
+                        ? 'bg-emerald-600'
+                        : 'bg-nh-primary'
+                    }`}
+                  />
+                )}
 
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D6C67]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-nh-muted">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isResilience ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-medium">
@@ -773,7 +781,7 @@ export function TimelineMemoriesModule({
                         Hito
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5EFEA] text-[#8C4A52] font-medium">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-nh-surface text-nh-primary font-medium">
                         <Sparkles className="w-3 h-3" />
                         Memoria
                       </span>
@@ -787,7 +795,7 @@ export function TimelineMemoriesModule({
                       onClick={() => startEditingMemory(item)}
                       title="Editar o complementar recuerdo"
                       aria-label="Editar recuerdo"
-                      className="text-[#8C4A52] p-1.5 rounded-full hover:bg-[#FAF7F5]"
+                      className="text-nh-primary p-1.5 rounded-full hover:bg-nh-bg"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -795,11 +803,11 @@ export function TimelineMemoriesModule({
                       type="button"
                       onClick={() => handleToggleFavorite(item)}
                       aria-label="Marcar como favorito"
-                      className="text-[#8C4A52] p-1.5 rounded-full hover:bg-[#FAF7F5]"
+                      className="text-nh-primary p-1.5 rounded-full hover:bg-nh-bg"
                     >
                       <Heart
                         className={`w-4 h-4 ${
-                          item.is_favorite ? 'fill-[#8C4A52]' : 'text-[#BDA8A2]'
+                          item.is_favorite ? 'fill-nh-primary' : 'text-[#BDA8A2]'
                         }`}
                       />
                     </button>
@@ -808,7 +816,7 @@ export function TimelineMemoriesModule({
                         type="button"
                         onClick={() => handleDeleteMemory(item.id)}
                         aria-label="Eliminar memoria"
-                        className="text-[#B8A5A0] hover:text-rose-700 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
+                        className="text-nh-muted hover:text-rose-700 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -818,7 +826,7 @@ export function TimelineMemoriesModule({
 
                 {/* Galería Visual Adaptativa (Soporta Fotos y Videos combinados) */}
                 {photos.length === 1 && (
-                  <div className="mt-3 rounded-2xl overflow-hidden border border-[#EFE6E2]">
+                  <div className="mt-3 rounded-2xl overflow-hidden border border-nh-border">
                     {isVideoMediaUrl(photos[0]) ? (
                       <video
                         src={`${photos[0]}#t=0.001`}
@@ -858,7 +866,7 @@ export function TimelineMemoriesModule({
                               title: item.title,
                             })
                           }
-                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
+                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-nh-border bg-black/5"
                         >
                           {isVid ? (
                             <>
@@ -898,7 +906,7 @@ export function TimelineMemoriesModule({
                           title: item.title,
                         })
                       }
-                      className="cursor-pointer relative col-span-2 row-span-2 rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
+                      className="cursor-pointer relative col-span-2 row-span-2 rounded-2xl overflow-hidden border border-nh-border bg-black/5"
                     >
                       {isVideoMediaUrl(photos[0]) ? (
                         <>
@@ -937,7 +945,7 @@ export function TimelineMemoriesModule({
                               title: item.title,
                             })
                           }
-                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-[#EFE6E2] bg-black/5"
+                          className="cursor-pointer relative aspect-square rounded-2xl overflow-hidden border border-nh-border bg-black/5"
                         >
                           {isVid ? (
                             <>
@@ -970,20 +978,20 @@ export function TimelineMemoriesModule({
                   </div>
                 )}
 
-                <h3 className="text-sm sm:text-base font-serif font-semibold text-[#231917] mt-3">
+                <h3 className="text-sm sm:text-base font-serif font-semibold text-nh-ink mt-3">
                   {item.title}
                 </h3>
 
                 {item.description && (
-                  <p className="text-xs sm:text-sm text-[#5C4B47] mt-1 leading-relaxed whitespace-pre-line">
+                  <p className="text-xs sm:text-sm text-nh-muted-dark mt-1 leading-relaxed whitespace-pre-line">
                     {item.description}
                   </p>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7D6C67]">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-nh-muted">
                   {item.location ? (
                     <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-[#8C4A52]" />
+                      <MapPin className="w-3 h-3 text-nh-primary" />
                       {item.location}
                     </span>
                   ) : (
@@ -994,7 +1002,7 @@ export function TimelineMemoriesModule({
                     {(item.tags || []).map((t) => (
                       <span
                         key={t}
-                        className="inline-flex items-center gap-0.5 text-[#8C4A52] font-medium"
+                        className="inline-flex items-center gap-0.5 text-nh-primary font-medium"
                       >
                         <Tag className="w-2.5 h-2.5" />
                         {t}

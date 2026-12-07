@@ -261,12 +261,12 @@ export function DailySongModule({
       {/* Si el usuario está en otra pestaña distinta a Inicio y hay canción hoy, mostramos mini-barra de vinilo */}
       {compactFloatingOnly ? (
         todaySong ? (
-          <div className="rounded-2xl bg-[#231917] text-[#FAF7F5] px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-sm">
+          <div className="rounded-2xl bg-nh-ink text-nh-bg px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={togglePlayPause}
-                className="w-8 h-8 rounded-full bg-[#8C4A52] text-white flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-full bg-nh-primary text-white flex items-center justify-center shrink-0"
               >
                 {isPlaying ? (
                   <Pause className="w-3.5 h-3.5" />
@@ -278,13 +278,13 @@ export function DailySongModule({
                 <p className="text-xs font-semibold truncate">
                   {todaySong.song_title}
                 </p>
-                <p className="text-[10px] text-rose-200/80 truncate">
+                <p className="text-[10px] text-nh-hero-tint/80 truncate">
                   Canción de hoy · Por {formatDisplayName(todaySong.author_name)}
                 </p>
               </div>
             </div>
             <Disc3
-              className={`w-4 h-4 text-rose-200 shrink-0 ${
+              className={`w-4 h-4 text-nh-hero-tint shrink-0 ${
                 isPlaying ? 'animate-spin' : ''
               }`}
             />
@@ -296,11 +296,11 @@ export function DailySongModule({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.08, type: 'spring', stiffness: 280, damping: 26 }}
-          className="rounded-[28px] bg-gradient-to-br from-[#231917] via-[#2F2023] to-[#432329] text-[#FAF7F5] p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(35,25,23,0.4)] space-y-4"
+          className="rounded-[28px] bg-gradient-to-br from-nh-ink via-nh-primary-deep to-nh-primary-mid text-nh-bg p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(35,25,23,0.4)] space-y-4"
         >
           {/* Cabecera */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 text-rose-200 text-[10px] font-bold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 text-nh-hero-tint text-[10px] font-bold uppercase tracking-wider">
               <Music2 className="w-3.5 h-3.5" />
               <span>Canción del Día · Spotify & iMusic</span>
             </div>
@@ -310,7 +310,7 @@ export function DailySongModule({
               onClick={() => setShowScheduler((v) => !v)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
             >
-              <CalendarClock className="w-3.5 h-3.5 text-rose-200" />
+              <CalendarClock className="w-3.5 h-3.5 text-nh-hero-tint" />
               <span>{showScheduler ? 'Ocultar agenda' : 'Programar (máx 7d)'}</span>
             </button>
           </div>
@@ -327,7 +327,7 @@ export function DailySongModule({
                   className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full shrink-0 group focus:outline-none"
                 >
                   <div
-                    className={`w-full h-full rounded-full overflow-hidden border-2 border-rose-200/35 shadow-lg ${
+                    className={`w-full h-full rounded-full overflow-hidden border-2 border-nh-hero-tint/35 shadow-lg ${
                       isPlaying ? 'animate-[spin_9s_linear_infinite]' : ''
                     }`}
                   >
@@ -338,8 +338,8 @@ export function DailySongModule({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[#8C4A52] flex items-center justify-center">
-                        <Disc3 className="w-8 h-8 text-rose-100" />
+                      <div className="w-full h-full bg-nh-primary flex items-center justify-center">
+                        <Disc3 className="w-8 h-8 text-nh-hero-tint" />
                       </div>
                     )}
                   </div>
@@ -355,7 +355,7 @@ export function DailySongModule({
                 </button>
 
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 text-[11px] text-rose-200/90 font-medium">
+                  <div className="flex items-center gap-1.5 text-[11px] text-nh-hero-tint/90 font-medium">
                     {isPlaying ? (
                       <span className="inline-flex items-center gap-1 text-emerald-300">
                         <Volume2 className="w-3.5 h-3.5 animate-pulse" />
@@ -387,7 +387,7 @@ export function DailySongModule({
               </div>
 
               {todaySong.dedication_note && (
-                <p className="text-xs text-rose-100/90 italic bg-white/8 rounded-2xl px-3.5 py-2.5 border border-white/10">
+                <p className="text-xs text-nh-hero-tint/90 italic bg-white/8 rounded-2xl px-3.5 py-2.5 border border-white/10">
                   “{todaySong.dedication_note}”
                 </p>
               )}
@@ -472,7 +472,7 @@ export function DailySongModule({
                   setSelectedSlotYmd(todayYmd);
                   setShowScheduler(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#8C4A52] hover:bg-[#9E555E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                className="px-3.5 py-2 rounded-xl bg-nh-primary hover:bg-[#9E555E] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Poner canción hoy</span>
@@ -490,7 +490,7 @@ export function DailySongModule({
                 className="overflow-hidden pt-2 border-t border-white/12 space-y-3.5"
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-rose-100 font-semibold">
+                  <span className="text-nh-hero-tint font-semibold">
                     Agenda semanal (máx. 7 días · 1 canción bloquea el día)
                   </span>
                 </div>
@@ -510,9 +510,9 @@ export function DailySongModule({
                         }}
                         className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center justify-between gap-1 ${
                           isSelected
-                            ? 'bg-[#FAF7F5] text-[#231917] border-white font-bold shadow-xs'
+                            ? 'bg-nh-bg text-nh-ink border-white font-bold shadow-xs'
                             : booked
-                            ? 'bg-white/10 text-rose-200 border-rose-300/30'
+                            ? 'bg-white/10 text-nh-hero-tint border-rose-300/30'
                             : 'bg-white/5 text-white/80 border-white/12 hover:bg-white/12'
                         }`}
                       >
@@ -571,7 +571,7 @@ export function DailySongModule({
                       value={songUrlInput}
                       onChange={(e) => setSongUrlInput(e.target.value)}
                       placeholder="Pega enlace de Spotify o Apple Music (iMusic)..."
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/55 focus:outline-none focus:border-rose-200"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/55 focus:outline-none focus:border-nh-hero-tint"
                     />
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -600,9 +600,9 @@ export function DailySongModule({
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="w-full py-3 rounded-2xl bg-[#FAF7F5] text-[#231917] text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60"
+                      className="w-full py-3 rounded-2xl bg-nh-bg text-nh-ink text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#8C4A52]" />
+                      <Sparkles className="w-3.5 h-3.5 text-nh-primary" />
                       <span>
                         {isPending
                           ? 'Sincronizando pista y bloqueando día...'

@@ -12,6 +12,7 @@ import type {
   AdventAttachment,
   AdventColorPalette,
   AdventDoorStyle,
+  AppThemePalette,
   DailySong,
   DateMood,
   EmotionalMood,
@@ -814,12 +815,28 @@ export async function updateProfileDossierAction(input: {
   const cleanName = input.fullName.trim() || 'Pareja';
   const cleanBirthdate = input.birthdate?.trim() ? input.birthdate.trim() : null;
 
+  // Preservar la paleta de color personal (app_theme) del perfil editado
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('preferences')
+    .eq('id', input.targetProfileId)
+    .maybeSingle();
+
+  const existingAppTheme = (
+    existingProfile?.preferences as Partial<ProfilePreferences> | null
+  )?.app_theme;
+
+  const mergedPreferences: ProfilePreferences = {
+    ...input.preferences,
+    ...(existingAppTheme ? { app_theme: existingAppTheme } : {}),
+  };
+
   const { data: updated, error } = await supabase
     .from('profiles')
     .update({
       full_name: cleanName,
       birthdate: cleanBirthdate,
-      preferences: input.preferences,
+      preferences: mergedPreferences,
     })
     .eq('id', input.targetProfileId)
     .select('*')
@@ -859,6 +876,45 @@ export async function updateProfileDossierAction(input: {
 
   revalidatePath('/');
   return { ok: true, profile: updated as Profile };
+}
+
+export async function updateUserAppThemeAction(
+  theme: AppThemePalette
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('preferences')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  const currentPrefs = (existingProfile?.preferences ||
+    {}) as Partial<ProfilePreferences>;
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      preferences: {
+        ...currentPrefs,
+        app_theme: theme,
+      },
+    })
+    .eq('id', user.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
 }
 
 export async function updateMemoryAction(input: {

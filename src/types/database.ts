@@ -31,7 +31,10 @@ export type PromptCategory =
   | 'recuerdos'
   | 'crecimiento';
 
+export type AppThemePalette = 'rose' | 'blue' | 'green';
+
 export interface ProfilePreferences {
+  app_theme?: AppThemePalette;
   zodiac_sign: string;
   love_languages: string[];
   likes: string[];

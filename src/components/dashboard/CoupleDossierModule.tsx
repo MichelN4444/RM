@@ -113,7 +113,7 @@ function ChipFieldEditor({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-medium text-[#5C4B47]">{label}</label>
+      <label className="block text-xs font-medium text-nh-muted-dark">{label}</label>
       <div className="flex gap-2">
         <input
           type="text"
@@ -126,12 +126,12 @@ function ChipFieldEditor({
             }
           }}
           placeholder={placeholder}
-          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
         />
         <button
           type="button"
           onClick={addDraft}
-          className="px-3.5 py-2.5 rounded-2xl bg-[#8C4A52]/12 text-[#8C4A52] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[#8C4A52]/20"
+          className="px-3.5 py-2.5 rounded-2xl bg-nh-primary/12 text-nh-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-nh-primary/20"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Añadir</span>
@@ -143,13 +143,13 @@ function ChipFieldEditor({
           {items.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F5EFEA] text-[#3D2F2C] text-xs border border-[#E2D4CE]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-nh-surface text-nh-ink text-xs border border-nh-border-strong"
             >
               <span>{item}</span>
               <button
                 type="button"
                 onClick={() => onChange(items.filter((i) => i !== item))}
-                className="text-[#8C4A52] hover:text-rose-800"
+                className="text-nh-primary hover:text-rose-800"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -266,7 +266,7 @@ export function CoupleDossierModule({
     <>
       <div className="space-y-4">
         {/* Selector de Perfil con Píldora Deslizante */}
-        <div className="grid grid-cols-2 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#EFE6E2]">
+        <div className="grid grid-cols-2 gap-1.5 bg-white p-1.5 rounded-2xl border border-nh-border">
           {(
             [
               ['partner', `Perfil de ${partnerFirstName}`, !partnerState],
@@ -281,14 +281,14 @@ export function CoupleDossierModule({
                 disabled={disabled}
                 onClick={() => setSelectedPerson(key)}
                 className={`relative py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors disabled:opacity-45 ${
-                  active ? 'text-white' : 'text-[#6E5D59] hover:text-[#231917]'
+                  active ? 'text-white' : 'text-nh-muted-dark hover:text-nh-ink'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="dossier-person-pill"
                     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-[#8C4A52] shadow-xs"
+                    className="absolute inset-0 rounded-xl bg-nh-primary shadow-xs"
                   />
                 )}
                 <span className="relative z-10">{label}</span>
@@ -297,10 +297,12 @@ export function CoupleDossierModule({
           })}
         </div>
 
+        {/* Contenido Principal del Dossier en 2 columnas en Laptop/Tablet */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Motor de Recomendaciones de Citas y Regalos */}
         {smartRecommendations.length > 0 && (
-          <section className="rounded-[28px] bg-gradient-to-br from-[#F7EDE8] to-[#EFE0DA] p-5 border border-[#E2CFC7] space-y-3">
-            <div className="flex items-center gap-2 text-[#8C4A52]">
+          <section className="lg:col-span-4 lg:order-2 rounded-[28px] bg-gradient-to-br from-nh-surface to-nh-surface-2 p-5 border border-nh-border-strong space-y-3">
+            <div className="flex items-center gap-2 text-nh-primary">
               <Sparkles className="w-4 h-4 shrink-0" />
               <h3 className="text-xs font-bold uppercase tracking-wider">
                 Ideas para sorprender a{' '}
@@ -315,15 +317,15 @@ export function CoupleDossierModule({
                   className="rounded-2xl bg-white/95 p-3.5 border border-white shadow-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#8C4A52]/10 text-[#8C4A52]">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-nh-primary/10 text-nh-primary">
                       {rec.tag}
                     </span>
-                    <Gift className="w-3.5 h-3.5 text-[#8C4A52]" />
+                    <Gift className="w-3.5 h-3.5 text-nh-primary" />
                   </div>
-                  <p className="text-sm font-serif font-semibold text-[#231917] mt-1">
+                  <p className="text-sm font-serif font-semibold text-nh-ink mt-1">
                     {rec.title}
                   </p>
-                  <p className="text-xs text-[#5C4B47] mt-0.5 leading-relaxed">
+                  <p className="text-xs text-nh-muted-dark mt-0.5 leading-relaxed">
                     {rec.reason}
                   </p>
                 </div>
@@ -337,18 +339,20 @@ export function CoupleDossierModule({
           key={activeProfile.id}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-5"
+          className={`${
+            smartRecommendations.length > 0 ? 'lg:col-span-8 lg:order-1' : 'lg:col-span-12'
+          } rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs space-y-5`}
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F5EFEA] pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-nh-surface pb-4">
             <div>
-              <h3 className="text-lg font-serif font-semibold text-[#231917]">
+              <h3 className="text-lg font-serif font-semibold text-nh-ink">
                 {formatDisplayName(activeProfile.full_name)}
               </h3>
-              <p className="text-xs text-[#7D6C67] mt-0.5">
+              <p className="text-xs text-nh-muted mt-0.5">
                 Cumpleaños: {activeProfile.birthdate || 'Por definir'} · Signo:{' '}
                 <strong>{prefs.zodiac_sign || 'Por definir'}</strong>
               </p>
-              <p className="text-xs text-[#8C4A52] font-medium mt-1">
+              <p className="text-xs text-nh-primary font-medium mt-1">
                 {prefs.love_languages.length > 0
                   ? prefs.love_languages.join(' · ')
                   : 'Toca "Editar Dossier" para elegir lenguajes del amor'}
@@ -359,7 +363,7 @@ export function CoupleDossierModule({
               type="button"
               whileTap={{ scale: 0.95 }}
               onClick={openDossierEditor}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs shrink-0"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Editar Dossier</span>
@@ -368,34 +372,34 @@ export function CoupleDossierModule({
 
           {/* Tallas y Medidas para Regalos */}
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52] mb-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary mb-2.5">
               <Ruler className="w-4 h-4" />
               <span>Tallas y Medidas Clave</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-              <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5]">
-                <span className="text-[10px] text-[#7D6C67] block">Prenda</span>
-                <strong className="text-xs sm:text-sm text-[#231917]">
+              <div className="p-3 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <span className="text-[10px] text-nh-muted block">Prenda</span>
+                <strong className="text-xs sm:text-sm text-nh-ink">
                   {prefs.sizes.shirt || '—'}
                 </strong>
               </div>
-              <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5]">
-                <span className="text-[10px] text-[#7D6C67] block">
+              <div className="p-3 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <span className="text-[10px] text-nh-muted block">
                   Pantalón
                 </span>
-                <strong className="text-xs sm:text-sm text-[#231917]">
+                <strong className="text-xs sm:text-sm text-nh-ink">
                   {prefs.sizes.pants || '—'}
                 </strong>
               </div>
-              <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5]">
-                <span className="text-[10px] text-[#7D6C67] block">Calzado</span>
-                <strong className="text-xs sm:text-sm text-[#231917]">
+              <div className="p-3 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <span className="text-[10px] text-nh-muted block">Calzado</span>
+                <strong className="text-xs sm:text-sm text-nh-ink">
                   {prefs.sizes.shoes || '—'}
                 </strong>
               </div>
-              <div className="p-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5]">
-                <span className="text-[10px] text-[#7D6C67] block">Anillo</span>
-                <strong className="text-xs sm:text-sm text-[#231917]">
+              <div className="p-3 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <span className="text-[10px] text-nh-muted block">Anillo</span>
+                <strong className="text-xs sm:text-sm text-nh-ink">
                   {prefs.sizes.ring || '—'}
                 </strong>
               </div>
@@ -404,42 +408,42 @@ export function CoupleDossierModule({
 
           {/* Favoritos: Comida, Flores, Café/Té, Regalos */}
           <div className="grid grid-cols-1 gap-3">
-            <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA]">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52]">
+            <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary">
                 <Utensils className="w-3.5 h-3.5" />
                 <span>Comidas y antojos favoritos</span>
               </div>
-              <p className="text-xs text-[#231917] mt-1 leading-relaxed">
+              <p className="text-xs text-nh-ink mt-1 leading-relaxed">
                 {prefs.favorites.foods.join(' · ') ||
                   'Aún sin registrar — toca Editar Dossier'}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA]">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52]">
+              <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary">
                   <Flower2 className="w-3.5 h-3.5" />
                   <span>Flores favoritas</span>
                 </div>
-                <p className="text-xs text-[#231917] mt-1">
+                <p className="text-xs text-nh-ink mt-1">
                   {prefs.favorites.flowers.join(', ') || 'Por agregar'}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA]">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52]">
+              <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary">
                   <Coffee className="w-3.5 h-3.5" />
                   <span>Pedido de café / té</span>
                 </div>
-                <p className="text-xs text-[#231917] mt-1">
+                <p className="text-xs text-nh-ink mt-1">
                   {prefs.favorites.coffee_or_tea || 'Por agregar'}
                 </p>
               </div>
             </div>
 
             {prefs.gift_wishlist.length > 0 && (
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA]">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52]">
+              <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary">
                   <Gift className="w-3.5 h-3.5" />
                   <span>Lista de deseos y regalos ideales</span>
                 </div>
@@ -447,7 +451,7 @@ export function CoupleDossierModule({
                   {prefs.gift_wishlist.map((gift) => (
                     <span
                       key={gift}
-                      className="px-2.5 py-1 rounded-full bg-white border border-[#E2D4CE] text-xs text-[#3D2F2C]"
+                      className="px-2.5 py-1 rounded-full bg-white border border-nh-border-strong text-xs text-nh-ink"
                     >
                       {gift}
                     </span>
@@ -456,8 +460,8 @@ export function CoupleDossierModule({
               </div>
             )}
 
-            <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA]">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C4A52]">
+            <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-nh-primary">
                 <MapPin className="w-3.5 h-3.5" />
                 <span>Lugares pendientes por visitar juntos</span>
               </div>
@@ -466,14 +470,14 @@ export function CoupleDossierModule({
                   {prefs.wishlist_places.map((place) => (
                     <span
                       key={place}
-                      className="px-2.5 py-1 rounded-full bg-white border border-[#E2D4CE] text-xs text-[#3D2F2C]"
+                      className="px-2.5 py-1 rounded-full bg-white border border-nh-border-strong text-xs text-nh-ink"
                     >
                       {place}
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#7D6C67] mt-1">
+                <p className="text-xs text-nh-muted mt-1">
                   Agreguen cafeterías, ciudades o playas que sueñan conocer
                 </p>
               )}
@@ -490,6 +494,7 @@ export function CoupleDossierModule({
             </div>
           </div>
         </motion.div>
+        </div>
       </div>
 
       {/* Modal Completo para Editar el Dossier */}
@@ -507,22 +512,22 @@ export function CoupleDossierModule({
               exit={{ opacity: 0, y: 44 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
               onSubmit={handleSaveDossier}
-              className="w-full max-w-lg max-h-[92dvh] bg-white rounded-t-[32px] sm:rounded-[32px] border border-[#EFE6E2] shadow-2xl flex flex-col overflow-hidden"
+              className="w-full max-w-lg max-h-[92dvh] bg-white rounded-t-[32px] sm:rounded-[32px] border border-nh-border shadow-2xl flex flex-col overflow-hidden"
             >
               {/* Encabezado Fijo */}
-              <div className="px-5 py-4 border-b border-[#F2EAE6] flex items-center justify-between shrink-0">
+              <div className="px-5 py-4 border-b border-nh-surface-2 flex items-center justify-between shrink-0">
                 <div>
-                  <h3 className="text-base font-serif font-semibold text-[#231917]">
+                  <h3 className="text-base font-serif font-semibold text-nh-ink">
                     Editar Dossier de {formatDisplayName(activeProfile.full_name)}
                   </h3>
-                  <p className="text-xs text-[#7D6C67]">
+                  <p className="text-xs text-nh-muted">
                     Tallas, favoritos, flores, antojos y deseos
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  className="p-2 rounded-full bg-[#FAF7F5] text-[#6E5D59] hover:text-[#231917]"
+                  className="p-2 rounded-full bg-nh-bg text-nh-muted-dark hover:text-nh-ink"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -533,7 +538,7 @@ export function CoupleDossierModule({
                 {/* 1. Datos clave */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                    <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                       Nombre o apodo
                     </label>
                     <input
@@ -541,25 +546,25 @@ export function CoupleDossierModule({
                       required
                       value={editFullName}
                       onChange={(e) => setEditFullName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                    <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                       Fecha de cumpleaños
                     </label>
                     <input
                       type="date"
                       value={editBirthdate}
                       onChange={(e) => handleBirthdateChange(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                  <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                     Signo zodiacal (se calcula solo con tu cumpleaños)
                   </label>
                   <input
@@ -572,13 +577,13 @@ export function CoupleDossierModule({
                         zodiac_sign: e.target.value,
                       }))
                     }
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
                   />
                 </div>
 
                 {/* Lenguajes del amor */}
                 <div>
-                  <label className="block text-xs font-medium text-[#5C4B47] mb-1.5">
+                  <label className="block text-xs font-medium text-nh-muted-dark mb-1.5">
                     Lenguajes del amor (toca los que más conecten)
                   </label>
                   <div className="flex flex-wrap gap-1.5">
@@ -591,8 +596,8 @@ export function CoupleDossierModule({
                           onClick={() => toggleLoveLanguage(lang)}
                           className={`px-3 py-1.5 rounded-full text-xs font-medium border inline-flex items-center gap-1 transition-colors ${
                             active
-                              ? 'bg-[#8C4A52] text-white border-[#8C4A52]'
-                              : 'bg-[#FAF7F5] text-[#5C4B47] border-[#E6DAD5]'
+                              ? 'bg-nh-primary text-white border-nh-primary'
+                              : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
                           }`}
                         >
                           <Heart
@@ -607,12 +612,12 @@ export function CoupleDossierModule({
 
                 {/* 2. Tallas y Medidas */}
                 <div>
-                  <span className="block text-xs font-bold uppercase tracking-wider text-[#8C4A52] mb-2">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-nh-primary mb-2">
                     Tallas y Medidas para Sorpresas
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div>
-                      <label className="block text-[11px] text-[#6E5D59] mb-1">
+                      <label className="block text-[11px] text-nh-muted-dark mb-1">
                         Prenda / Blusa
                       </label>
                       <input
@@ -625,11 +630,11 @@ export function CoupleDossierModule({
                             sizes: { ...p.sizes, shirt: e.target.value },
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+                        className="w-full px-3 py-2 rounded-xl bg-nh-bg border border-nh-border-strong text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6E5D59] mb-1">
+                      <label className="block text-[11px] text-nh-muted-dark mb-1">
                         Pantalón
                       </label>
                       <input
@@ -642,11 +647,11 @@ export function CoupleDossierModule({
                             sizes: { ...p.sizes, pants: e.target.value },
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+                        className="w-full px-3 py-2 rounded-xl bg-nh-bg border border-nh-border-strong text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6E5D59] mb-1">
+                      <label className="block text-[11px] text-nh-muted-dark mb-1">
                         Calzado
                       </label>
                       <input
@@ -659,11 +664,11 @@ export function CoupleDossierModule({
                             sizes: { ...p.sizes, shoes: e.target.value },
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+                        className="w-full px-3 py-2 rounded-xl bg-nh-bg border border-nh-border-strong text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6E5D59] mb-1">
+                      <label className="block text-[11px] text-nh-muted-dark mb-1">
                         Anillo
                       </label>
                       <input
@@ -676,7 +681,7 @@ export function CoupleDossierModule({
                             sizes: { ...p.sizes, ring: e.target.value },
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+                        className="w-full px-3 py-2 rounded-xl bg-nh-bg border border-nh-border-strong text-xs"
                       />
                     </div>
                   </div>
@@ -684,12 +689,12 @@ export function CoupleDossierModule({
 
                 {/* 3. Favoritos */}
                 <div className="space-y-3.5 pt-1">
-                  <span className="block text-xs font-bold uppercase tracking-wider text-[#8C4A52]">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-nh-primary">
                     Banco de Gustos y Deseos
                   </span>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+                    <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                       Pedido exacto de café, matcha o té
                     </label>
                     <input
@@ -705,7 +710,7 @@ export function CoupleDossierModule({
                           },
                         }))
                       }
-                      className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs"
+                      className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs"
                     />
                   </div>
 
@@ -769,11 +774,11 @@ export function CoupleDossierModule({
               </div>
 
               {/* Pie Fijo con Botón Guardar */}
-              <div className="px-5 py-4 border-t border-[#F2EAE6] bg-white shrink-0">
+              <div className="px-5 py-4 border-t border-nh-surface-2 bg-white shrink-0">
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="w-full py-3.5 rounded-2xl bg-[#8C4A52] hover:bg-[#773B43] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                  className="w-full py-3.5 rounded-2xl bg-nh-primary hover:bg-nh-primary-hover text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
                 >
                   <Check className="w-4 h-4" />
                   <span>

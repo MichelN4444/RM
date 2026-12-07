@@ -557,8 +557,8 @@ export function AdventCalendarModule({
           )}
         </AnimatePresence>
 
-        {/* Cuadrícula Dinámica de los 24 Días (Regalos, Sobres, Cajas y Puertas) */}
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 pt-1">
+        {/* Cuadrícula Dinámica de los 24 Días (3 cols móvil, 4 tablet, 6 laptop) */}
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-3.5 pt-1">
           {activeCalendar.days.map((day, idx) => {
             const lockEval = evaluateAdventDoorLock(
               day.unlock_date,

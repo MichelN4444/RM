@@ -1,16 +1,101 @@
 @import "tailwindcss";
 
-:root {
-  --bg-linen: #faf7f5;
-  --text-espresso: #231917;
-  --accent-wine: #8c4a52;
-  --accent-rose: #d9a7ae;
+/* ============================================================================
+ * PALETAS PERSONALES POR USUARIO (Vino Romántico, Azul Serenidad, Verde Bosque)
+ * ============================================================================ */
+
+:root,
+[data-app-theme="rose"] {
+  --nh-bg: #faf7f5;
+  --nh-surface: #f5efea;
+  --nh-surface-2: #f2eae6;
+  --nh-border: #efe6e2;
+  --nh-border-strong: #e6dad5;
+  --nh-ink: #231917;
+  --nh-muted: #7d6c67;
+  --nh-muted-dark: #5c4b47;
+  --nh-primary: #8c4a52;
+  --nh-primary-hover: #773b43;
+  --nh-primary-mid: #733840;
+  --nh-primary-deep: #461f25;
+  --nh-accent-soft: #d9a7ae;
+  --nh-hero-tint: #ffe4e6;
+  --nh-glow-rgb: 140, 74, 82;
+
+  --bg-linen: var(--nh-bg);
+  --text-espresso: var(--nh-ink);
+  --accent-wine: var(--nh-primary);
+  --accent-rose: var(--nh-accent-soft);
+}
+
+[data-app-theme="blue"] {
+  --nh-bg: #f4f7fb;
+  --nh-surface: #ebf1f8;
+  --nh-surface-2: #e1ebf5;
+  --nh-border: #dce6f2;
+  --nh-border-strong: #cad9ea;
+  --nh-ink: #162231;
+  --nh-muted: #5a6d82;
+  --nh-muted-dark: #3b4f66;
+  --nh-primary: #2d5d88;
+  --nh-primary-hover: #22496d;
+  --nh-primary-mid: #234c72;
+  --nh-primary-deep: #132a42;
+  --nh-accent-soft: #9dc1e2;
+  --nh-hero-tint: #dbeafe;
+  --nh-glow-rgb: 45, 93, 136;
+
+  --bg-linen: var(--nh-bg);
+  --text-espresso: var(--nh-ink);
+  --accent-wine: var(--nh-primary);
+  --accent-rose: var(--nh-accent-soft);
+}
+
+[data-app-theme="green"] {
+  --nh-bg: #f4f7f4;
+  --nh-surface: #eaf1ec;
+  --nh-surface-2: #dfebe3;
+  --nh-border: #d9e6dd;
+  --nh-border-strong: #c6d9cc;
+  --nh-ink: #16261f;
+  --nh-muted: #586e63;
+  --nh-muted-dark: #3a5246;
+  --nh-primary: #2f6452;
+  --nh-primary-hover: #245041;
+  --nh-primary-mid: #265344;
+  --nh-primary-deep: #143027;
+  --nh-accent-soft: #9dc8b5;
+  --nh-hero-tint: #d1fae5;
+  --nh-glow-rgb: 47, 100, 82;
+
+  --bg-linen: var(--nh-bg);
+  --text-espresso: var(--nh-ink);
+  --accent-wine: var(--nh-primary);
+  --accent-rose: var(--nh-accent-soft);
+}
+
+@theme inline {
+  --color-nh-bg: var(--nh-bg);
+  --color-nh-surface: var(--nh-surface);
+  --color-nh-surface-2: var(--nh-surface-2);
+  --color-nh-border: var(--nh-border);
+  --color-nh-border-strong: var(--nh-border-strong);
+  --color-nh-ink: var(--nh-ink);
+  --color-nh-muted: var(--nh-muted);
+  --color-nh-muted-dark: var(--nh-muted-dark);
+  --color-nh-primary: var(--nh-primary);
+  --color-nh-primary-hover: var(--nh-primary-hover);
+  --color-nh-primary-mid: var(--nh-primary-mid);
+  --color-nh-primary-deep: var(--nh-primary-deep);
+  --color-nh-accent-soft: var(--nh-accent-soft);
+  --color-nh-hero-tint: var(--nh-hero-tint);
 }
 
 html,
 body {
-  background-color: var(--bg-linen);
-  color: var(--text-espresso);
+  background-color: var(--nh-bg);
+  color: var(--nh-ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }

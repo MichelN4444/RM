@@ -188,14 +188,14 @@ export function EmotionalMoodWidget({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.14, type: 'spring', stiffness: 280, damping: 26 }}
-      className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] space-y-4"
+      className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-[0_8px_28px_-12px_rgba(35,25,23,0.08)] space-y-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-serif font-semibold text-[#231917]">
+          <h2 className="text-base font-serif font-semibold text-nh-ink">
             Sintonía Emocional de Hoy
           </h2>
-          <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
+          <p className="text-xs text-nh-muted mt-0.5 leading-relaxed">
             Toca un estado en 1 click para avisarle cómo te sientes hoy
           </p>
         </div>
@@ -222,7 +222,7 @@ export function EmotionalMoodWidget({
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="p-3 rounded-2xl bg-[#8C4A52] text-white text-xs font-medium flex items-center gap-2 shadow-xs"
+            className="p-3 rounded-2xl bg-nh-primary text-white text-xs font-medium flex items-center gap-2 shadow-xs"
           >
             <BellRing className="w-4 h-4 text-rose-200 shrink-0 animate-bounce" />
             <span>{liveRealtimeBanner}</span>
@@ -232,39 +232,39 @@ export function EmotionalMoodWidget({
 
       {/* Estado actual de ambos */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#8C4A52] text-white flex items-center justify-center shrink-0 shadow-xs">
+        <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-nh-primary text-white flex items-center justify-center shrink-0 shadow-xs">
             <MyIcon className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-[#8C4A52]">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-nh-primary">
                 Tú · {myFirstName}
               </span>
-              <span className="text-xs font-bold text-[#231917]">
+              <span className="text-xs font-bold text-nh-ink">
                 {myMoodObj.label}
               </span>
             </div>
-            <p className="text-xs text-[#6E5D59] mt-0.5 truncate">
+            <p className="text-xs text-nh-muted-dark mt-0.5 truncate">
               {myNote.trim() || myMoodObj.shortDesc}
             </p>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#D9A7AE]/35 text-[#8C4A52] flex items-center justify-center shrink-0">
+        <div className="p-3.5 rounded-2xl bg-nh-bg border border-nh-border-strong flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-nh-accent-soft/35 text-nh-primary flex items-center justify-center shrink-0">
             <PartnerIcon className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-[#7D6C67]">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-nh-muted">
                 {partnerDisplayName}
               </span>
-              <span className="text-xs font-bold text-[#231917]">
+              <span className="text-xs font-bold text-nh-ink">
                 {partnerUser ? partnerMoodObj.label : 'Pendiente'}
               </span>
             </div>
-            <p className="text-xs text-[#6E5D59] mt-0.5 truncate">
+            <p className="text-xs text-nh-muted-dark mt-0.5 truncate">
               {partnerUser
                 ? livePartnerNote || partnerMoodObj.shortDesc
                 : 'Esperando vínculo de pareja'}
@@ -280,14 +280,14 @@ export function EmotionalMoodWidget({
           value={myNote}
           onChange={(e) => setMyNote(e.target.value)}
           placeholder="Nota opcional (ej. Salí tarde hoy, ¿nos vemos en la noche?)"
-          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+          className="flex-1 px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
         />
         {myNote.trim() !== (currentUser.mood_note || '') && (
           <button
             type="button"
             disabled={isPending}
             onClick={() => triggerSaveMood(selectedMood, myNote)}
-            className="px-3.5 py-2.5 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shrink-0"
+            className="px-3.5 py-2.5 rounded-2xl bg-nh-primary text-white text-xs font-semibold shrink-0"
           >
             Enviar
           </button>
@@ -309,26 +309,26 @@ export function EmotionalMoodWidget({
               onClick={() => triggerSaveMood(option.id, myNote)}
               className={`relative p-3.5 rounded-2xl border text-left transition-colors overflow-hidden flex flex-col justify-between min-h-[86px] ${
                 isSelected
-                  ? 'text-white border-[#8C4A52] shadow-md shadow-[#8C4A52]/20'
-                  : 'bg-[#FAF7F5] text-[#3D2F2C] border-[#E6DAD5] hover:border-[#8C4A52]/40'
+                  ? 'text-white border-nh-primary shadow-md shadow-nh-primary/20'
+                  : 'bg-nh-bg text-nh-ink border-nh-border-strong hover:border-nh-primary/40'
               }`}
             >
               {isSelected && (
                 <motion.div
                   layoutId="active-mood-card-bg"
                   transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  className="absolute inset-0 bg-[#8C4A52]"
+                  className="absolute inset-0 bg-nh-primary"
                 />
               )}
 
               <div className="relative z-10 flex items-center justify-between w-full">
                 <Icon
                   className={`w-4 h-4 ${
-                    isSelected ? 'text-rose-100' : 'text-[#8C4A52]'
+                    isSelected ? 'text-nh-hero-tint' : 'text-nh-primary'
                   }`}
                 />
                 {isSelected && (
-                  <span className="w-2 h-2 rounded-full bg-rose-200" />
+                  <span className="w-2 h-2 rounded-full bg-nh-hero-tint" />
                 )}
               </div>
 
@@ -338,7 +338,7 @@ export function EmotionalMoodWidget({
                 </p>
                 <p
                   className={`text-[11px] mt-0.5 leading-snug ${
-                    isSelected ? 'text-rose-100/90' : 'text-[#7D6C67]'
+                    isSelected ? 'text-rose-100/90' : 'text-nh-muted'
                   }`}
                 >
                   {option.shortDesc}

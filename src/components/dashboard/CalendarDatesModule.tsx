@@ -239,41 +239,43 @@ export function CalendarDatesModule({
     <div className="space-y-4">
       {/* Tarjetas de Estadísticas Rápidas Responsivas */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
-          <div className="flex items-center gap-1.5 text-[#8C4A52] text-xs font-medium">
+        <div className="rounded-2xl bg-white p-4 border border-nh-border shadow-xs">
+          <div className="flex items-center gap-1.5 text-nh-primary text-xs font-medium">
             <CalendarHeart className="w-4 h-4 shrink-0" />
             <span>En este mes</span>
           </div>
-          <p className="text-2xl font-serif font-bold text-[#231917] mt-1">
+          <p className="text-2xl font-serif font-bold text-nh-ink mt-1">
             {stats.totalThisMonth}
           </p>
-          <span className="text-[11px] text-[#7D6C67]">días juntos</span>
+          <span className="text-[11px] text-nh-muted">días juntos</span>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
+        <div className="rounded-2xl bg-white p-4 border border-nh-border shadow-xs">
           <div className="flex items-center gap-1.5 text-amber-700 text-xs font-medium">
             <Flame className="w-4 h-4 shrink-0" />
             <span>Total histórico</span>
           </div>
-          <p className="text-2xl font-serif font-bold text-[#231917] mt-1">
+          <p className="text-2xl font-serif font-bold text-nh-ink mt-1">
             {stats.totalAllTime}
           </p>
-          <span className="text-[11px] text-[#7D6C67]">citas registradas</span>
+          <span className="text-[11px] text-nh-muted">citas registradas</span>
         </div>
 
-        <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white p-4 border border-[#EFE6E2] shadow-xs">
-          <div className="flex items-center gap-1.5 text-[#8C4A52] text-xs font-medium">
+        <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white p-4 border border-nh-border shadow-xs">
+          <div className="flex items-center gap-1.5 text-nh-primary text-xs font-medium">
             <MapPin className="w-4 h-4 shrink-0" />
             <span>Lugar favorito</span>
           </div>
-          <p className="text-sm font-semibold text-[#231917] mt-1.5">
+          <p className="text-sm font-semibold text-nh-ink mt-1.5">
             {stats.topPlace}
           </p>
         </div>
       </div>
 
+      {/* Calendario + Detalle en 2 columnas en Tablet/Laptop, apilados en Móvil */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Calendario Mensual Interactivo con Navegación de Meses Pasados y Futuros */}
-      <div className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs">
+      <div className="lg:col-span-7 rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
           {/* Selector de Mes Anterior / Siguiente */}
           <div className="flex items-center gap-1.5">
@@ -281,12 +283,12 @@ export function CalendarDatesModule({
               type="button"
               onClick={goPrevMonth}
               aria-label="Mes anterior"
-              className="w-8 h-8 rounded-xl bg-[#FAF7F5] hover:bg-[#F2EAE6] border border-[#E6DAD5] text-[#4A3B38] flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded-xl bg-nh-bg hover:bg-nh-surface-2 border border-nh-border-strong text-nh-muted-dark flex items-center justify-center transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            <h3 className="text-sm sm:text-base font-serif font-semibold text-[#231917] capitalize min-w-[138px] text-center">
+            <h3 className="text-sm sm:text-base font-serif font-semibold text-nh-ink capitalize min-w-[138px] text-center">
               {viewMonthLabel}
             </h3>
 
@@ -294,7 +296,7 @@ export function CalendarDatesModule({
               type="button"
               onClick={goNextMonth}
               aria-label="Mes siguiente"
-              className="w-8 h-8 rounded-xl bg-[#FAF7F5] hover:bg-[#F2EAE6] border border-[#E6DAD5] text-[#4A3B38] flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded-xl bg-nh-bg hover:bg-nh-surface-2 border border-nh-border-strong text-nh-muted-dark flex items-center justify-center transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -302,7 +304,7 @@ export function CalendarDatesModule({
             <button
               type="button"
               onClick={goToday}
-              className="px-2.5 py-1.5 rounded-xl bg-[#F5EFEA] text-[#8C4A52] text-[11px] font-semibold hover:bg-[#ECE2DC]"
+              className="px-2.5 py-1.5 rounded-xl bg-nh-surface text-nh-primary text-[11px] font-semibold hover:bg-nh-surface-2"
             >
               Hoy
             </button>
@@ -312,7 +314,7 @@ export function CalendarDatesModule({
             type="button"
             whileTap={{ scale: 0.95 }}
             onClick={openFormForSelectedDay}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold shadow-xs shrink-0 ml-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs shrink-0 ml-auto"
           >
             {selectedEntry ? (
               <>
@@ -328,7 +330,7 @@ export function CalendarDatesModule({
           </motion.button>
         </div>
 
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#8C7A75] mb-2">
+        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-nh-muted mb-2">
           {WEEKDAYS.map((d) => (
             <div key={d} className="py-1">
               {d}
@@ -358,16 +360,16 @@ export function CalendarDatesModule({
                 className={`relative h-11 rounded-xl text-xs font-medium flex flex-col items-center justify-center transition-all ${
                   metEntry
                     ? isSelected
-                      ? 'bg-[#6F363D] text-white ring-2 ring-[#8C4A52]/40 font-bold'
-                      : 'bg-[#8C4A52] text-white shadow-xs font-semibold'
+                      ? 'bg-nh-primary-hover text-white ring-2 ring-nh-primary/40 font-bold'
+                      : 'bg-nh-primary text-white shadow-xs font-semibold'
                     : isSelected
-                    ? 'bg-[#F3E5DF] text-[#8C4A52] border border-[#8C4A52] font-semibold'
-                    : 'bg-[#FAF7F5] text-[#3D2F2C] hover:bg-[#F2EAE6]'
+                    ? 'bg-nh-surface-2 text-nh-primary border border-nh-primary font-semibold'
+                    : 'bg-nh-bg text-nh-ink hover:bg-nh-surface-2'
                 }`}
               >
                 <span>{dayNumber}</span>
                 {metEntry && (
-                  <Heart className="w-2.5 h-2.5 fill-rose-200 text-rose-200 mt-0.5" />
+                  <Heart className="w-2.5 h-2.5 fill-nh-hero-tint text-nh-hero-tint mt-0.5" />
                 )}
               </motion.button>
             );
@@ -376,6 +378,7 @@ export function CalendarDatesModule({
       </div>
 
       {/* Detalle del Día Seleccionado o Formulario de Creación / Edición Colaborativa */}
+      <div className="lg:col-span-5">
       <AnimatePresence mode="wait">
         {showForm ? (
           <motion.form
@@ -384,10 +387,10 @@ export function CalendarDatesModule({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             onSubmit={handleSaveDateMet}
-            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-3.5"
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs space-y-3.5"
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-serif font-semibold text-[#231917]">
+              <h4 className="text-sm font-serif font-semibold text-nh-ink">
                 {selectedEntry
                   ? `Editar / Complementar cita · ${selectedDay} de ${viewMonthLabel}`
                   : `Registrar cita · ${selectedDay} de ${viewMonthLabel}`}
@@ -395,14 +398,14 @@ export function CalendarDatesModule({
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="p-1.5 rounded-full bg-[#FAF7F5] text-[#6E5D59]"
+                className="p-1.5 rounded-full bg-nh-bg text-nh-muted-dark"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+              <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                 ¿Dónde se vieron?
               </label>
               <input
@@ -411,12 +414,12 @@ export function CalendarDatesModule({
                 placeholder="Ej. Café Botánico, Coyoacán, Nuestro rincón..."
                 value={locationInput}
                 onChange={(e) => setLocationInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5C4B47] mb-1">
+              <label className="block text-xs font-medium text-nh-muted-dark mb-1">
                 Reseña compartida (ambos pueden complementarla)
               </label>
               <textarea
@@ -425,7 +428,7 @@ export function CalendarDatesModule({
                 placeholder="¿Qué comieron, de qué rieron o qué hizo especial este día?"
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs focus:outline-none focus:border-[#8C4A52]"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
               />
             </div>
 
@@ -444,8 +447,8 @@ export function CalendarDatesModule({
                   onClick={() => setMoodInput(moodKey)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium border ${
                     moodInput === moodKey
-                      ? 'bg-[#8C4A52] text-white border-[#8C4A52]'
-                      : 'bg-[#FAF7F5] text-[#5C4B47] border-[#E6DAD5]'
+                      ? 'bg-nh-primary text-white border-nh-primary'
+                      : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
                   }`}
                 >
                   {label}
@@ -454,11 +457,11 @@ export function CalendarDatesModule({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5C4B47] mb-1.5">
+              <label className="block text-xs font-medium text-nh-muted-dark mb-1.5">
                 Fotografía del día (opcional)
               </label>
               {datePhotoPreview || existingPhotoUrl ? (
-                <div className="relative rounded-2xl overflow-hidden border border-[#E6DAD5]">
+                <div className="relative rounded-2xl overflow-hidden border border-nh-border-strong">
                   <img
                     src={datePhotoPreview || existingPhotoUrl!}
                     alt="Vista previa"
@@ -478,7 +481,7 @@ export function CalendarDatesModule({
                   </button>
                 </div>
               ) : (
-                <label className="cursor-pointer w-full py-3 px-4 rounded-2xl border border-dashed border-[#D8C3BC] bg-[#FAF7F5] hover:bg-[#F3EAE6] flex items-center justify-center gap-2 text-xs font-medium text-[#8C4A52]">
+                <label className="cursor-pointer w-full py-3 px-4 rounded-2xl border border-dashed border-nh-border-strong bg-nh-bg hover:bg-[#F3EAE6] flex items-center justify-center gap-2 text-xs font-medium text-nh-primary">
                   <ImagePlus className="w-4 h-4" />
                   <span>Adjuntar foto de este día</span>
                   <input
@@ -499,7 +502,7 @@ export function CalendarDatesModule({
             <button
               type="submit"
               disabled={isPending || isUploadingPhoto}
-              className="w-full py-3 rounded-2xl bg-[#8C4A52] text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+              className="w-full py-3 rounded-2xl bg-nh-primary text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
               <Check className="w-4 h-4" />
               <span>
@@ -514,20 +517,20 @@ export function CalendarDatesModule({
             key="date-detail"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs"
+            className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs"
           >
             {selectedEntry ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-[#8C4A52] text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-nh-primary text-xs font-semibold">
                     <Sparkles className="w-3.5 h-3.5" />
                     Nos vimos el {selectedDay} de {viewMonthLabel}
                   </span>
 
                   <div className="flex items-center gap-2">
                     {selectedEntry.location && (
-                      <span className="inline-flex items-center gap-1 text-xs text-[#6E5D59]">
-                        <MapPin className="w-3.5 h-3.5 text-[#8C4A52]" />
+                      <span className="inline-flex items-center gap-1 text-xs text-nh-muted-dark">
+                        <MapPin className="w-3.5 h-3.5 text-nh-primary" />
                         {selectedEntry.location}
                       </span>
                     )}
@@ -535,7 +538,7 @@ export function CalendarDatesModule({
                       type="button"
                       onClick={openFormForSelectedDay}
                       title="Editar o complementar cita"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FAF7F5] border border-[#E6DAD5] text-[11px] font-semibold text-[#8C4A52]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-nh-bg border border-nh-border-strong text-[11px] font-semibold text-nh-primary"
                     >
                       <Pencil className="w-3 h-3" />
                       <span>Editar</span>
@@ -543,7 +546,7 @@ export function CalendarDatesModule({
                   </div>
                 </div>
 
-                <p className="text-sm text-[#231917] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-nh-ink leading-relaxed whitespace-pre-line">
                   {selectedEntry.note}
                 </p>
 
@@ -551,7 +554,7 @@ export function CalendarDatesModule({
                   <img
                     src={selectedEntry.photo_url}
                     alt={selectedEntry.location || 'Cita'}
-                    className="w-full max-h-64 object-cover rounded-2xl border border-[#EFE6E2]"
+                    className="w-full max-h-64 object-cover rounded-2xl border border-nh-border"
                   />
                 )}
 
@@ -570,17 +573,17 @@ export function CalendarDatesModule({
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-[#231917]">
+                  <p className="text-sm font-medium text-nh-ink">
                     {selectedDay} de {viewMonthLabel} sin cita registrada
                   </p>
-                  <p className="text-xs text-[#7D6C67] mt-0.5">
+                  <p className="text-xs text-nh-muted mt-0.5">
                     ¿Se vieron en persona ese día? Márquenlo en su calendario.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={openFormForSelectedDay}
-                  className="px-4 py-2 rounded-xl bg-[#FAF7F5] border border-[#D8C3BC] text-xs font-semibold text-[#8C4A52]"
+                  className="px-4 py-2 rounded-xl bg-nh-bg border border-nh-border-strong text-xs font-semibold text-nh-primary"
                 >
                   Marcar día
                 </button>
@@ -589,6 +592,8 @@ export function CalendarDatesModule({
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
+      </div>
     </div>
   );
 }

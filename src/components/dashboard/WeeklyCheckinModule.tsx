@@ -171,10 +171,12 @@ export function WeeklyCheckinModule({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+      {/* Columna Principal: Pregunta Activa y Respuestas */}
+      <div className="lg:col-span-7 space-y-5">
       {/* Tarjeta de la Pregunta Semanal Activa */}
-      <section className="rounded-[28px] bg-gradient-to-br from-[#8C4A52] to-[#562930] text-[#FAF7F5] p-5 sm:p-6 shadow-md space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-rose-100/85">
+      <section className="rounded-[28px] bg-gradient-to-br from-nh-primary to-nh-primary-deep text-nh-bg p-5 sm:p-6 shadow-md space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-nh-hero-tint/85">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 font-medium capitalize">
             <Sparkles className="w-3.5 h-3.5" />
             Semana {weekNumber} · {currentPrompt.category}
@@ -199,11 +201,11 @@ export function WeeklyCheckinModule({
           “{currentPrompt.prompt_text}”
         </h2>
 
-        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-rose-100/80 border-t border-white/12">
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-nh-hero-tint/80 border-t border-white/12">
           <span>
             La respuesta de {partnerName} se revela cuando ambos contesten
           </span>
-          <span className="inline-flex items-center gap-1 font-semibold text-rose-100">
+          <span className="inline-flex items-center gap-1 font-semibold text-nh-hero-tint">
             <BookOpenCheck className="w-3.5 h-3.5" />
             Banco activo: {totalPromptsCount} preguntas sin repetir
           </span>
@@ -211,9 +213,9 @@ export function WeeklyCheckinModule({
       </section>
 
       {/* Estado de Respuesta de la Pareja (Candado vs Revelado) */}
-      <div className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-4">
+      <div className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#5C4B47]">
+          <span className="text-xs font-semibold text-nh-muted-dark">
             Respuesta de {partnerName}
           </span>
           {initialPartnerHasAnswered ? (
@@ -234,13 +236,13 @@ export function WeeklyCheckinModule({
               key="partner-revealed"
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="p-4 rounded-2xl bg-[#FAF7F5] border border-[#E5D3CB] space-y-2"
+              className="p-4 rounded-2xl bg-nh-bg border border-nh-border-strong space-y-2"
             >
-              <div className="flex items-center justify-between text-xs text-[#8C4A52] font-semibold">
+              <div className="flex items-center justify-between text-xs text-nh-primary font-semibold">
                 <span>{partnerName} escribió:</span>
                 <span>Ánimo: {initialPartnerCheckin.mood_rating}/5 ♥</span>
               </div>
-              <p className="text-sm text-[#231917] leading-relaxed italic">
+              <p className="text-sm text-nh-ink leading-relaxed italic">
                 “{initialPartnerCheckin.answer_text}”
               </p>
             </motion.div>
@@ -249,17 +251,17 @@ export function WeeklyCheckinModule({
               key="partner-locked"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="p-5 rounded-2xl bg-[#FAF7F5] border border-dashed border-[#D8C3BC] text-center space-y-2"
+              className="p-5 rounded-2xl bg-nh-bg border border-dashed border-nh-border-strong text-center space-y-2"
             >
-              <div className="w-10 h-10 rounded-2xl bg-[#8C4A52]/10 text-[#8C4A52] flex items-center justify-center mx-auto">
+              <div className="w-10 h-10 rounded-2xl bg-nh-primary/10 text-nh-primary flex items-center justify-center mx-auto">
                 <Lock className="w-5 h-5" />
               </div>
-              <p className="text-xs font-semibold text-[#231917]">
+              <p className="text-xs font-semibold text-nh-ink">
                 {initialPartnerHasAnswered
                   ? `${partnerName} ya dejó su respuesta lista para ti`
                   : `Esperando también la respuesta de ${partnerName}`}
               </p>
-              <p className="text-[11px] text-[#7D6C67] max-w-xs mx-auto leading-relaxed">
+              <p className="text-[11px] text-nh-muted max-w-xs mx-auto leading-relaxed">
                 Envía tu respuesta abajo para desbloquear simultáneamente lo que
                 escribió {partnerName}.
               </p>
@@ -269,19 +271,19 @@ export function WeeklyCheckinModule({
 
         {/* Formulario o Mi Respuesta Enviada */}
         {myCheckin ? (
-          <div className="p-4 rounded-2xl bg-rose-50/50 border border-rose-200/70 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-[#8C4A52] font-semibold">
+          <div className="p-4 rounded-2xl bg-nh-surface/75 border border-nh-border-strong space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-nh-primary font-semibold">
               <span>Tu respuesta ({myDisplayName}):</span>
               <span>Ánimo: {myCheckin.mood_rating}/5 ♥</span>
             </div>
-            <p className="text-sm text-[#231917] leading-relaxed">
+            <p className="text-sm text-nh-ink leading-relaxed">
               “{myCheckin.answer_text}”
             </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5 pt-2">
             <div>
-              <label className="block text-xs font-semibold text-[#5C4B47] mb-1.5">
+              <label className="block text-xs font-semibold text-nh-muted-dark mb-1.5">
                 ¿Cómo te sientes en nuestra conexión esta semana? (1 a 5)
               </label>
               <div className="grid grid-cols-5 gap-2">
@@ -292,8 +294,8 @@ export function WeeklyCheckinModule({
                     onClick={() => setMoodRating(rating)}
                     className={`py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1 transition-all ${
                       moodRating === rating
-                        ? 'bg-[#8C4A52] text-white border-[#8C4A52]'
-                        : 'bg-[#FAF7F5] text-[#5C4B47] border-[#E6DAD5]'
+                        ? 'bg-nh-primary text-white border-nh-primary'
+                        : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
                     }`}
                   >
                     <span>{rating}</span>
@@ -304,7 +306,7 @@ export function WeeklyCheckinModule({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#5C4B47] mb-1.5">
+              <label className="block text-xs font-semibold text-nh-muted-dark mb-1.5">
                 Tu respuesta sincera para {partnerName}
               </label>
               <textarea
@@ -313,14 +315,14 @@ export function WeeklyCheckinModule({
                 placeholder="Escribe desde el corazón... Al enviar se revelará la respuesta de tu pareja."
                 value={answerText}
                 onChange={(e) => setAnswerText(e.target.value)}
-                className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F5] border border-[#E6DAD5] text-xs sm:text-sm focus:outline-none focus:border-[#8C4A52]"
+                className="w-full px-4 py-3 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs sm:text-sm focus:outline-none focus:border-nh-primary"
               />
             </div>
 
             <button
               type="submit"
               disabled={isPending}
-              className="w-full py-3.5 rounded-2xl bg-[#8C4A52] hover:bg-[#773B43] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+              className="w-full py-3.5 rounded-2xl bg-nh-primary hover:bg-nh-primary-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
             >
               <Send className="w-3.5 h-3.5" />
               <span>
@@ -332,16 +334,19 @@ export function WeeklyCheckinModule({
           </form>
         )}
       </div>
+      </div>
 
+      {/* Columna Secundaria: Votación de Próxima Semana + Archivo Histórico */}
+      <div className="lg:col-span-5 space-y-5">
       {/* Votación Semanal de Categoría para la Próxima Semana */}
-      <section className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-3.5">
+      <section className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs space-y-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C4A52]">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-nh-primary">
               <Vote className="w-4 h-4" />
               <span>Voten el tema de la Semana {nextWeekNumber}</span>
             </div>
-            <p className="text-xs text-[#7D6C67] mt-0.5 leading-relaxed">
+            <p className="text-xs text-nh-muted mt-0.5 leading-relaxed">
               Elijan de qué categoría quieren que sea la próxima pregunta (sin
               repetir anteriores).
             </p>
@@ -372,8 +377,8 @@ export function WeeklyCheckinModule({
                 onClick={() => handleCastVote(topic.id)}
                 className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
                   isMyPick
-                    ? 'bg-[#8C4A52] text-white border-[#8C4A52] shadow-sm'
-                    : 'bg-[#FAF7F5] text-[#2F2422] border-[#E6DAD5] hover:border-[#8C4A52]/40'
+                    ? 'bg-nh-primary text-white border-nh-primary shadow-sm'
+                    : 'bg-nh-bg text-nh-ink border-nh-border-strong hover:border-nh-primary/40'
                 }`}
               >
                 <div>
@@ -382,7 +387,7 @@ export function WeeklyCheckinModule({
                   </p>
                   <p
                     className={`text-[11px] mt-0.5 leading-snug ${
-                      isMyPick ? 'text-rose-100/90' : 'text-[#7D6C67]'
+                      isMyPick ? 'text-nh-hero-tint/90' : 'text-nh-muted'
                     }`}
                   >
                     {topic.desc}
@@ -399,8 +404,8 @@ export function WeeklyCheckinModule({
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                         isMyPick
-                          ? 'bg-rose-200 text-[#743941]'
-                          : 'bg-[#8C4A52]/12 text-[#8C4A52]'
+                          ? 'bg-nh-hero-tint text-nh-primary-hover'
+                          : 'bg-nh-primary/12 text-nh-primary'
                       }`}
                     >
                       {partnerShort} ♥
@@ -415,8 +420,8 @@ export function WeeklyCheckinModule({
 
       {/* Registro Histórico de Semanas Anteriores */}
       {pastCheckins.length > 0 && (
-        <section className="rounded-[28px] bg-white p-5 sm:p-6 border border-[#EFE6E2] shadow-xs space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#8C4A52]">
+        <section className="rounded-[28px] bg-white p-5 sm:p-6 border border-nh-border shadow-xs space-y-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-nh-primary">
             <History className="w-4 h-4" />
             <span>Archivo Histórico de Conexión Semanal</span>
           </div>
@@ -424,28 +429,28 @@ export function WeeklyCheckinModule({
           {pastCheckins.map((item) => (
             <div
               key={`${item.year}-${item.week_number}`}
-              className="p-4 rounded-2xl bg-[#FAF7F5] border border-[#E9DFDA] space-y-2.5"
+              className="p-4 rounded-2xl bg-nh-bg border border-nh-border-strong space-y-2.5"
             >
-              <div className="flex items-center justify-between text-[11px] text-[#7D6C67]">
-                <span className="font-semibold text-[#8C4A52]">
+              <div className="flex items-center justify-between text-[11px] text-nh-muted">
+                <span className="font-semibold text-nh-primary">
                   Semana {item.week_number} · {item.year}
                 </span>
                 <span className="capitalize">{item.prompt.category}</span>
               </div>
-              <p className="text-xs font-serif font-semibold text-[#231917]">
+              <p className="text-xs font-serif font-semibold text-nh-ink">
                 “{item.prompt.prompt_text}”
               </p>
               <div className="grid grid-cols-1 gap-2 pt-1 text-xs">
-                <div className="p-2.5 rounded-xl bg-white border border-[#EFE6E2]">
-                  <strong className="text-[#8C4A52] block text-[11px]">
+                <div className="p-2.5 rounded-xl bg-white border border-nh-border">
+                  <strong className="text-nh-primary block text-[11px]">
                     {myDisplayName}:
                   </strong>
                   <span className="text-[#3D2F22]">
                     {item.myAnswer.answer_text}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white border border-[#EFE6E2]">
-                  <strong className="text-[#8C4A52] block text-[11px]">
+                <div className="p-2.5 rounded-xl bg-white border border-nh-border">
+                  <strong className="text-nh-primary block text-[11px]">
                     {partnerName}:
                   </strong>
                   <span className="text-[#3D2F22]">
@@ -457,6 +462,7 @@ export function WeeklyCheckinModule({
           ))}
         </section>
       )}
+      </div>
     </div>
   );
 }
