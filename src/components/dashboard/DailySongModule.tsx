@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   CalendarClock,
+  CalendarDays,
   Volume2,
   ChevronDown,
   ChevronUp,
@@ -23,6 +24,7 @@ import {
 } from '@/app/actions/couple-actions';
 import { parseMusicLink, toLocalIsoDate } from '@/lib/advent-utils';
 import { formatDisplayName } from '@/lib/utils';
+import { SongHistoryModal } from './SongHistoryModal';
 import type { DailySong } from '@/types/database';
 
 interface DailySongModuleProps {
@@ -51,6 +53,7 @@ export function DailySongModule({
   const [waitingFirstTouch, setWaitingFirstTouch] = useState(false);
   const [showEmbedPlayer, setShowEmbedPlayer] = useState(false);
   const [showScheduler, setShowScheduler] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const userManuallyPausedRef = useRef(false);
@@ -102,6 +105,21 @@ export function DailySongModule({
 
   const todaySong = songsByDate.get(todayYmd) || null;
   const selectedSlotSong = songsByDate.get(selectedSlotYmd) || null;
+  const playedHistoryCount = useMemo(
+    () =>
+      songs.filter(
+        (s) => s.song_date <= todayYmd && !s.is_locked_future_for_viewer
+      ).length,
+    [songs, todayYmd]
+  );
+
+  const pauseBackgroundAudio = () => {
+    userManuallyPausedRef.current = true;
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    setIsPlaying(false);
+  };
 
   // Motor Autoplay al abrir la app (con desbloqueo automático al primer toque en iOS/Android)
   useEffect(() => {
@@ -283,11 +301,22 @@ export function DailySongModule({
                 </p>
               </div>
             </div>
-            <Disc3
-              className={`w-4 h-4 text-nh-hero-tint shrink-0 ${
-                isPlaying ? 'animate-spin' : ''
-              }`}
-            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowArchive(true)}
+                title="Abrir archivo de canciones"
+                className="px-2.5 py-1 rounded-xl bg-white/12 hover:bg-white/20 text-[11px] font-semibold text-nh-hero-tint inline-flex items-center gap-1 transition-colors"
+              >
+                <CalendarDays className="w-3 h-3" />
+                <span>{playedHistoryCount}</span>
+              </button>
+              <Disc3
+                className={`w-4 h-4 text-nh-hero-tint shrink-0 ${
+                  isPlaying ? 'animate-spin' : ''
+                }`}
+              />
+            </div>
           </div>
         ) : null
       ) : (
@@ -302,17 +331,28 @@ export function DailySongModule({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 text-nh-hero-tint text-[10px] font-bold uppercase tracking-wider">
               <Music2 className="w-3.5 h-3.5" />
-              <span>Canción del Día · Spotify & iMusic</span>
+              <span>Canción del Día</span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowScheduler((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
-            >
-              <CalendarClock className="w-3.5 h-3.5 text-nh-hero-tint" />
-              <span>{showScheduler ? 'Ocultar agenda' : 'Programar (máx 7d)'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                onClick={() => setShowArchive(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+              >
+                <CalendarDays className="w-3.5 h-3.5 text-nh-hero-tint" />
+                <span>Archivo ({playedHistoryCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowScheduler((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+              >
+                <CalendarClock className="w-3.5 h-3.5 text-nh-hero-tint" />
+                <span>{showScheduler ? 'Ocultar' : 'Programar'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Canción Activa de Hoy */}
@@ -616,6 +656,15 @@ export function DailySongModule({
           </AnimatePresence>
         </motion.section>
       )}
+
+      {/* Modal de Archivo Histórico y Calendario Musical */}
+      <SongHistoryModal
+        open={showArchive}
+        onClose={() => setShowArchive(false)}
+        songs={songs}
+        todayYmd={todayYmd}
+        onPauseBackgroundAudio={pauseBackgroundAudio}
+      />
     </>
   );
 }

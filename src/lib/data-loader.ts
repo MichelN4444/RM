@@ -82,9 +82,6 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
   const currentYear = now.getFullYear();
   const currentMonthPadded = String(now.getMonth() + 1).padStart(2, '0');
   const defaultStartDate = `${currentYear}-${currentMonthPadded}-01`;
-  const yesterdayIso = new Date(now.getTime() - 86400000)
-    .toISOString()
-    .slice(0, 10);
 
   // 2. Consultas en paralelo aisladas por RLS bajo relationship_id
   const [
@@ -132,7 +129,6 @@ export async function loadCoupleSpaceContext(): Promise<CoupleSpaceContext> {
       .from('daily_songs')
       .select('*')
       .eq('relationship_id', relationshipId)
-      .gte('song_date', yesterdayIso)
       .order('song_date', { ascending: true }),
     supabase
       .from('special_dates')
