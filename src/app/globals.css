@@ -102,11 +102,14 @@ body {
 }
 
 /* Estilos de pines fotográficos flotantes en el Mapa 3D (MapLibre GL)
- * IMPORTANTE: Nunca aplicar transform/transition en .nh-map-pin (raíz del Marker),
- * porque MapLibre usa inline transform para fijar el pin al [lng, lat] exacto.
+ * CRÍTICO: .nh-map-pin DEBE mantener position: absolute; top: 0; left: 0;
+ * y NUNCA usar transform/transition propios, ya que MapLibre fija cada pin
+ * al [lng, lat] exacto mediante inline transform desde (0, 0).
  */
 .nh-map-pin {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 52px;
   height: 60px;
   cursor: pointer;
@@ -135,6 +138,7 @@ body {
 }
 
 .nh-map-pin-frame {
+  position: relative;
   width: 50px;
   height: 50px;
   border-radius: 9999px;
@@ -149,10 +153,37 @@ body {
   flex-shrink: 0;
 }
 
+.nh-map-pin.is-cluster .nh-map-pin-frame {
+  width: 54px;
+  height: 54px;
+  box-shadow: 0 12px 26px -6px rgba(var(--nh-glow-rgb), 0.55),
+    0 0 0 3px var(--nh-primary),
+    0 0 0 6px rgba(255, 255, 255, 0.65);
+}
+
 .nh-map-pin.is-active .nh-map-pin-frame {
   border-color: #ffffff;
   box-shadow: 0 14px 28px -6px rgba(var(--nh-glow-rgb), 0.65),
     0 0 0 4px var(--nh-primary);
+}
+
+.nh-map-cluster-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--nh-primary);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  z-index: 5;
 }
 
 .nh-map-pin-tail {
