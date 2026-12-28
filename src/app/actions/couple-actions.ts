@@ -380,7 +380,9 @@ const MOOD_LABELS_ES: Record<EmotionalMood, string> = {
 
 export async function updateEmotionalMoodAction(
   mood: EmotionalMood,
-  moodNote?: string
+  moodNote?: string,
+  customMood?: { emoji: string; label: string } | null,
+  savedCustomMoods?: { id: string; emoji: string; label: string }[]
 ) {
   if (!isSupabaseConfigured()) {
     return { ok: true, demo: true };
@@ -394,6 +396,31 @@ export async function updateEmotionalMoodAction(
   if (!user) return { ok: false, error: 'Sesión no encontrada' };
 
   const cleanNote = moodNote?.trim() ? moodNote.trim() : null;
+  const cleanCustomMood =
+    customMood && customMood.label.trim()
+      ? {
+          emoji: customMood.emoji.trim() || '✨',
+          label: customMood.label.trim().slice(0, 40),
+        }
+      : null;
+
+  // Leer preferencias actuales para actualizar custom_mood sin perder dossier ni app_theme
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('preferences')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  const currentPrefs = (existingProfile?.preferences ||
+    {}) as Partial<ProfilePreferences>;
+
+  const nextPrefs: Partial<ProfilePreferences> = {
+    ...currentPrefs,
+    custom_mood: cleanCustomMood,
+    ...(savedCustomMoods !== undefined
+      ? { saved_custom_moods: savedCustomMoods.slice(0, 8) }
+      : {}),
+  };
 
   const { error } = await supabase
     .from('profiles')
@@ -401,6 +428,7 @@ export async function updateEmotionalMoodAction(
       current_mood: mood,
       mood_note: cleanNote,
       mood_updated_at: new Date().toISOString(),
+      preferences: nextPrefs,
     })
     .eq('id', user.id);
 
@@ -432,7 +460,9 @@ export async function updateEmotionalMoodAction(
 
         if (partner?.email) {
           const senderName = me?.full_name || 'Tu pareja';
-          const moodText = MOOD_LABELS_ES[mood] || mood;
+          const moodText = cleanCustomMood
+            ? `${cleanCustomMood.emoji} ${cleanCustomMood.label}`
+            : MOOD_LABELS_ES[mood] || mood;
           const siteUrl = await resolveSiteUrl();
 
           await sendNotificationEmail({
@@ -945,20 +975,25 @@ export async function updateProfileDossierAction(input: {
   const cleanName = input.fullName.trim() || 'Pareja';
   const cleanBirthdate = input.birthdate?.trim() ? input.birthdate.trim() : null;
 
-  // Preservar la paleta de color personal (app_theme) del perfil editado
+  // Preservar la paleta de color personal y estados personalizados del perfil editado
   const { data: existingProfile } = await supabase
     .from('profiles')
     .select('preferences')
     .eq('id', input.targetProfileId)
     .maybeSingle();
 
-  const existingAppTheme = (
-    existingProfile?.preferences as Partial<ProfilePreferences> | null
-  )?.app_theme;
+  const existingPrefs =
+    (existingProfile?.preferences as Partial<ProfilePreferences> | null) || {};
 
   const mergedPreferences: ProfilePreferences = {
     ...input.preferences,
-    ...(existingAppTheme ? { app_theme: existingAppTheme } : {}),
+    ...(existingPrefs.app_theme ? { app_theme: existingPrefs.app_theme } : {}),
+    ...(existingPrefs.custom_mood !== undefined
+      ? { custom_mood: existingPrefs.custom_mood }
+      : {}),
+    ...(existingPrefs.saved_custom_moods !== undefined
+      ? { saved_custom_moods: existingPrefs.saved_custom_moods }
+      : {}),
   };
 
   const { data: updated, error } = await supabase

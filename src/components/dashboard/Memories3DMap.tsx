@@ -22,6 +22,10 @@ import type { Memory } from '@/types/database';
 const OPENFREEMAP_3D_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER: [number, number] = [-99.1676, 19.4126]; // Roma / Condesa, CDMX
 
+if (typeof window !== 'undefined') {
+  maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
+}
+
 interface Memories3DMapProps {
   memories: Memory[];
   focusedMemoryId?: string | null;
@@ -168,12 +172,23 @@ export function Memories3DMap({
         // Ignorar
       }
 
+      map.resize();
       setMapReady(true);
     });
+
+    const containerEl = mapContainerRef.current;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.resize();
+          })
+        : null;
+    if (ro && containerEl) ro.observe(containerEl);
 
     mapRef.current = map;
 
     return () => {
+      ro?.disconnect();
       markersRef.current.forEach(({ marker }) => marker.remove());
       markersRef.current.clear();
       map.remove();

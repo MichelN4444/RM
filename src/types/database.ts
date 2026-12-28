@@ -33,8 +33,21 @@ export type PromptCategory =
 
 export type AppThemePalette = 'rose' | 'blue' | 'green';
 
+export interface CustomMoodState {
+  emoji: string;
+  label: string;
+}
+
+export interface SavedCustomMood {
+  id: string;
+  emoji: string;
+  label: string;
+}
+
 export interface ProfilePreferences {
   app_theme?: AppThemePalette;
+  custom_mood?: CustomMoodState | null;
+  saved_custom_moods?: SavedCustomMood[];
   zodiac_sign: string;
   love_languages: string[];
   likes: string[];

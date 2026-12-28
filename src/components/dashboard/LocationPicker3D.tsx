@@ -21,6 +21,10 @@ import {
 const OPENFREEMAP_3D_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER: [number, number] = [-99.1676, 19.4126];
 
+if (typeof window !== 'undefined') {
+  maplibregl.setWorkerUrl('/maplibre-gl-worker.js');
+}
+
 interface LocationPicker3DProps {
   locationName: string;
   latitude: number | null;
@@ -187,13 +191,27 @@ export function LocationPicker3D({
       markerRef.current = m;
     }
 
+    map.on('load', () => {
+      map.resize();
+    });
+
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       placeOrMovePin(e.lngLat.lng, e.lngLat.lat);
     });
 
+    const containerEl = mapContainerRef.current;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.resize();
+          })
+        : null;
+    if (ro && containerEl) ro.observe(containerEl);
+
     mapRef.current = map;
 
     return () => {
+      ro?.disconnect();
       markerRef.current?.remove();
       markerRef.current = null;
       map.remove();
