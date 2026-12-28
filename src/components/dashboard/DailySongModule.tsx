@@ -17,9 +17,13 @@ import {
   Volume2,
   ChevronDown,
   ChevronUp,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import {
   deleteDailySongAction,
+  previewDailySongLinkAction,
   scheduleDailySongAction,
 } from '@/app/actions/couple-actions';
 import { parseMusicLink, toLocalIsoDate } from '@/lib/advent-utils';
@@ -91,9 +95,76 @@ export function DailySongModule({
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Vista previa en vivo al pegar un enlace de Spotify / Apple Music
+  const [linkPreview, setLinkPreview] = useState<{
+    provider: string;
+    songTitle: string;
+    artistName: string | null;
+    coverUrl: string | null;
+    previewAudioUrl: string | null;
+  } | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [isPreviewAudioPlaying, setIsPreviewAudioPlaying] = useState(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewReqIdRef = useRef(0);
+
   useEffect(() => {
     setSelectedSlotYmd(todayYmd);
   }, [todayYmd]);
+
+  // Resolver vista previa automáticamente al pegar un link de música
+  useEffect(() => {
+    const trimmed = songUrlInput.trim();
+
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setIsPreviewAudioPlaying(false);
+    }
+
+    const looksLikeMusicUrl =
+      /^https?:\/\//i.test(trimmed) &&
+      (trimmed.includes('spotify.com') ||
+        trimmed.includes('spotify.link') ||
+        trimmed.includes('music.apple.com') ||
+        trimmed.includes('itunes.apple.com'));
+
+    if (!looksLikeMusicUrl) {
+      setLinkPreview(null);
+      setIsLoadingPreview(false);
+      return;
+    }
+
+    const reqId = ++previewReqIdRef.current;
+    setIsLoadingPreview(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await previewDailySongLinkAction(trimmed);
+        if (previewReqIdRef.current !== reqId) return;
+        if (res.ok && res.preview) {
+          setLinkPreview({
+            provider: res.preview.provider,
+            songTitle: res.preview.songTitle,
+            artistName: res.preview.artistName,
+            coverUrl: res.preview.coverUrl,
+            previewAudioUrl: res.preview.previewAudioUrl,
+          });
+        } else {
+          setLinkPreview(null);
+        }
+      } catch {
+        if (previewReqIdRef.current === reqId) {
+          setLinkPreview(null);
+        }
+      } finally {
+        if (previewReqIdRef.current === reqId) {
+          setIsLoadingPreview(false);
+        }
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [songUrlInput]);
 
   const songsByDate = useMemo(() => {
     const map = new Map<string, DailySong>();
@@ -224,10 +295,34 @@ export function DailySongModule({
       setSongUrlInput('');
       setCustomTitleInput('');
       setDedicationInput('');
+      setLinkPreview(null);
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        setIsPreviewAudioPlaying(false);
+      }
       if (selectedSlotYmd === todayYmd) {
         setShowScheduler(false);
       }
     });
+  };
+
+  const toggleDraftPreviewAudio = async () => {
+    const el = previewAudioRef.current;
+    if (!el || !linkPreview?.previewAudioUrl) return;
+    if (isPreviewAudioPlaying) {
+      el.pause();
+      setIsPreviewAudioPlaying(false);
+      return;
+    }
+    pauseBackgroundAudio();
+    try {
+      el.src = linkPreview.previewAudioUrl;
+      el.volume = 0.8;
+      await el.play();
+      setIsPreviewAudioPlaying(true);
+    } catch {
+      setIsPreviewAudioPlaying(false);
+    }
   };
 
   const handleCancelOwnSong = (song: DailySong) => {
@@ -613,6 +708,100 @@ export function DailySongModule({
                       placeholder="Pega enlace de Spotify o Apple Music (iMusic)..."
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-white/55 focus:outline-none focus:border-nh-hero-tint"
                     />
+
+                    {/* Audio oculto para probar la vista previa antes de guardar */}
+                    <audio
+                      ref={previewAudioRef}
+                      onEnded={() => setIsPreviewAudioPlaying(false)}
+                      onPause={() => setIsPreviewAudioPlaying(false)}
+                      className="hidden"
+                    />
+
+                    {/* Vista Previa en Vivo de la Canción Detectada */}
+                    <AnimatePresence mode="wait">
+                      {isLoadingPreview ? (
+                        <motion.div
+                          key="preview-loading"
+                          initial={{ opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          className="p-3 rounded-2xl bg-white/8 border border-white/12 flex items-center gap-2.5 text-xs text-nh-hero-tint"
+                        >
+                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          <span>Detectando título, artista y audio exacto...</span>
+                        </motion.div>
+                      ) : linkPreview ? (
+                        <motion.div
+                          key="preview-ready"
+                          initial={{ opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          className="p-3 rounded-2xl bg-white/12 border border-white/20 flex items-center gap-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={toggleDraftPreviewAudio}
+                            disabled={!linkPreview.previewAudioUrl}
+                            title={
+                              linkPreview.previewAudioUrl
+                                ? 'Escuchar prueba de audio'
+                                : 'Sin preview de audio'
+                            }
+                            className="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-white/20 bg-nh-primary/40 flex items-center justify-center disabled:cursor-default"
+                          >
+                            {linkPreview.coverUrl ? (
+                              <img
+                                src={linkPreview.coverUrl}
+                                alt={linkPreview.songTitle}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Disc3 className="w-6 h-6 text-nh-hero-tint" />
+                            )}
+                            {linkPreview.previewAudioUrl && (
+                              <span className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                                <span className="w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center">
+                                  {isPreviewAudioPlaying ? (
+                                    <Pause className="w-3 h-3" />
+                                  ) : (
+                                    <Play className="w-3 h-3 ml-0.5" />
+                                  )}
+                                </span>
+                              </span>
+                            )}
+                          </button>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                              <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-nh-hero-tint uppercase">
+                                {linkPreview.provider === 'spotify'
+                                  ? 'Spotify'
+                                  : linkPreview.provider === 'apple_music'
+                                  ? 'iMusic'
+                                  : 'Enlace'}
+                              </span>
+                              {linkPreview.previewAudioUrl ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-300">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Audio listo (toca portada para probar)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-amber-200">
+                                  <AlertCircle className="w-3 h-3" />
+                                  Solo enlace (sin preview .m4a)
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs sm:text-sm font-serif font-semibold text-white truncate mt-0.5">
+                              {customTitleInput.trim() || linkPreview.songTitle}
+                            </p>
+                            <p className="text-[11px] text-white/75 truncate">
+                              {linkPreview.artistName || 'Artista no detectado'}
+                            </p>
+                          </div>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input

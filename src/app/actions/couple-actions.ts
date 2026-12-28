@@ -1109,6 +1109,128 @@ interface ResolvedSongMetadata {
   spotifyUrl: string | null;
 }
 
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+}
+
+function normalizeMusicText(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\b(feat|ft|with|con)\b\.?/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenOverlapRatio(a: string, b: string): number {
+  const tokensA = new Set(normalizeMusicText(a).split(' ').filter(Boolean));
+  const tokensB = new Set(normalizeMusicText(b).split(' ').filter(Boolean));
+  if (tokensA.size === 0 || tokensB.size === 0) return 0;
+  let shared = 0;
+  for (const t of tokensA) {
+    if (tokensB.has(t)) shared += 1;
+  }
+  return shared / Math.max(tokensA.size, tokensB.size);
+}
+
+interface ItunesTrackCandidate {
+  wrapperType?: string;
+  trackName?: string;
+  artistName?: string;
+  previewUrl?: string;
+  trackViewUrl?: string;
+  artworkUrl100?: string;
+}
+
+function pickBestItunesMatch(
+  candidates: ItunesTrackCandidate[],
+  expectedTitle: string,
+  expectedArtist: string | null
+): ItunesTrackCandidate | null {
+  const normExpectedTitle = normalizeMusicText(expectedTitle);
+  const normExpectedArtist = expectedArtist
+    ? normalizeMusicText(expectedArtist)
+    : '';
+
+  let best: ItunesTrackCandidate | null = null;
+  let bestScore = -1;
+
+  for (const c of candidates) {
+    if (!c.trackName) continue;
+    const normTitle = normalizeMusicText(c.trackName);
+    const normArtist = normalizeMusicText(c.artistName || '');
+
+    const titleExact = normTitle === normExpectedTitle;
+    const titleContains =
+      normTitle.length > 0 &&
+      normExpectedTitle.length > 0 &&
+      (normTitle.includes(normExpectedTitle) ||
+        normExpectedTitle.includes(normTitle));
+    const titleRatio = tokenOverlapRatio(normTitle, normExpectedTitle);
+
+    let score = 0;
+    if (titleExact) score += 70;
+    else if (titleContains) score += 45;
+    else score += Math.round(titleRatio * 40);
+
+    if (normExpectedArtist) {
+      const artistExact = normArtist === normExpectedArtist;
+      const artistContains =
+        normArtist.length > 0 &&
+        (normArtist.includes(normExpectedArtist) ||
+          normExpectedArtist.includes(normArtist));
+      const artistRatio = tokenOverlapRatio(normArtist, normExpectedArtist);
+
+      // Si conocemos al artista oficial de Spotify, descartar canciones de otro grupo/artista
+      if (!artistExact && !artistContains && artistRatio < 0.4) {
+        continue;
+      }
+
+      if (artistExact) score += 60;
+      else if (artistContains) score += 45;
+      else score += Math.round(artistRatio * 35);
+    } else {
+      // Sin artista confirmado, exigir coincidencia muy estricta en el título
+      if (!titleExact && titleRatio < 0.75) {
+        continue;
+      }
+    }
+
+    if (c.previewUrl) score += 8;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+
+  return bestScore >= 60 ? best : null;
+}
+
+async function fetchItunesTrackById(
+  trackId: string
+): Promise<ItunesTrackCandidate | null> {
+  const res = await fetch(
+    `https://itunes.apple.com/lookup?id=${encodeURIComponent(
+      trackId
+    )}&country=MX&entity=song`,
+    { signal: AbortSignal.timeout(4000) }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const list = (data?.results || []) as ItunesTrackCandidate[];
+  return list.find((r) => r.wrapperType === 'track') || list[0] || null;
+}
+
 async function resolveSongMetadataForAutoplay(
   rawUrl: string,
   customTitle?: string
@@ -1132,89 +1254,256 @@ async function resolveSongMetadataForAutoplay(
   let previewAudioUrl: string | null = null;
   let appleMusicUrl: string | null = isApple ? cleanUrl : null;
   let spotifyUrl: string | null = isSpotify ? cleanUrl : null;
+  let matchedAppleTrackId: string | null = null;
 
   try {
-    if (isSpotify) {
-      // 1. Obtener título y portada oficiales desde Spotify oEmbed (gratuito, sin API key)
-      const oembedRes = await fetch(
-        `https://open.spotify.com/oembed?url=${encodeURIComponent(cleanUrl)}`,
-        { signal: AbortSignal.timeout(4000) }
-      );
-      if (oembedRes.ok) {
-        const oembed = (await oembedRes.json()) as {
-          title?: string;
-          thumbnail_url?: string;
-        };
-        if (oembed.title && !customTitle?.trim()) {
-          songTitle = oembed.title;
-        }
-        if (oembed.thumbnail_url) {
-          coverUrl = oembed.thumbnail_url;
-        }
+    // 1. Cruce exacto por ISRC usando Odesli / Songlink (gratuito, sin API key)
+    //    Evita emparejar por nombre con otro artista o grupo distinto.
+    if (isSpotify || isApple) {
+      try {
+        const odesliRes = await fetch(
+          `https://api.song.link/v1-alpha.1/links?url=${encodeURIComponent(
+            cleanUrl
+          )}&userCountry=MX`,
+          { signal: AbortSignal.timeout(4500) }
+        );
 
-        // 2. Cruzar con catálogo iTunes para obtener stream de audio directo (.m4a) + link iMusic para la pareja
-        const searchTerm = oembed.title || customTitle || '';
-        if (searchTerm) {
-          const itunesRes = await fetch(
-            `https://itunes.apple.com/search?term=${encodeURIComponent(
-              searchTerm
-            )}&entity=song&limit=1&country=MX`,
-            { signal: AbortSignal.timeout(4000) }
-          );
-          if (itunesRes.ok) {
-            const itunesData = await itunesRes.json();
-            const track = itunesData?.results?.[0];
-            if (track) {
-              previewAudioUrl = track.previewUrl || null;
-              artistName = track.artistName || null;
-              if (!customTitle?.trim() && track.trackName) {
-                songTitle = track.trackName;
+        if (odesliRes.ok) {
+          const odesli = (await odesliRes.json()) as {
+            entityUniqueId?: string;
+            linksByPlatform?: {
+              spotify?: { url?: string; entityUniqueId?: string };
+              appleMusic?: { url?: string; entityUniqueId?: string };
+              itunes?: { url?: string; entityUniqueId?: string };
+            };
+            entitiesByUniqueId?: Record<
+              string,
+              {
+                id?: string;
+                title?: string;
+                artistName?: string;
+                thumbnailUrl?: string;
               }
-              appleMusicUrl = track.trackViewUrl || null;
-              if (!coverUrl && track.artworkUrl100) {
-                coverUrl = String(track.artworkUrl100).replace(
-                  '100x100bb',
-                  '600x600bb'
-                );
-              }
-            }
+            >;
+          };
+
+          const primaryEntity = odesli.entityUniqueId
+            ? odesli.entitiesByUniqueId?.[odesli.entityUniqueId]
+            : undefined;
+          const applePlatform =
+            odesli.linksByPlatform?.appleMusic || odesli.linksByPlatform?.itunes;
+          const spotifyPlatform = odesli.linksByPlatform?.spotify;
+
+          const appleEntity = applePlatform?.entityUniqueId
+            ? odesli.entitiesByUniqueId?.[applePlatform.entityUniqueId]
+            : undefined;
+
+          if (primaryEntity?.title && !customTitle?.trim()) {
+            songTitle = primaryEntity.title;
+          }
+          if (primaryEntity?.artistName) {
+            artistName = primaryEntity.artistName;
+          }
+          if (primaryEntity?.thumbnailUrl) {
+            coverUrl = primaryEntity.thumbnailUrl;
+          }
+
+          if (applePlatform?.url) {
+            appleMusicUrl = applePlatform.url;
+          }
+          if (spotifyPlatform?.url) {
+            spotifyUrl = spotifyPlatform.url;
+          }
+
+          if (appleEntity?.id && /^\d+$/.test(appleEntity.id)) {
+            matchedAppleTrackId = appleEntity.id;
+          } else if (applePlatform?.url) {
+            const idMatch =
+              applePlatform.url.match(/[?&]i=(\d+)/) ||
+              applePlatform.url.match(/\/(\d+)(?:\?|$)/);
+            if (idMatch?.[1]) matchedAppleTrackId = idMatch[1];
           }
         }
+      } catch {
+        // Si Odesli no responde a tiempo, continuamos con los fallbacks oficiales
       }
-    } else if (isApple) {
-      // Extraer ID de pista en enlaces de Apple Music (?i=12345 o /song/nombre/12345)
-      const trackIdMatch =
-        cleanUrl.match(/[?&]i=(\d+)/) || cleanUrl.match(/\/(\d+)(?:\?|$)/);
-      if (trackIdMatch?.[1]) {
-        const lookupRes = await fetch(
-          `https://itunes.apple.com/lookup?id=${trackIdMatch[1]}&country=MX&entity=song`,
+    }
+
+    // 2. Si tenemos el ID exacto de Apple Music / iTunes, pedimos lookup exacto para obtener el .m4a real
+    if (matchedAppleTrackId) {
+      const exactTrack = await fetchItunesTrackById(matchedAppleTrackId);
+      if (exactTrack) {
+        previewAudioUrl = exactTrack.previewUrl || null;
+        if (!artistName && exactTrack.artistName) {
+          artistName = exactTrack.artistName;
+        }
+        if (
+          !customTitle?.trim() &&
+          songTitle === 'Canción dedicada' &&
+          exactTrack.trackName
+        ) {
+          songTitle = exactTrack.trackName;
+        }
+        if (!appleMusicUrl && exactTrack.trackViewUrl) {
+          appleMusicUrl = exactTrack.trackViewUrl;
+        }
+        if (!coverUrl && exactTrack.artworkUrl100) {
+          coverUrl = String(exactTrack.artworkUrl100).replace(
+            '100x100bb',
+            '600x600bb'
+          );
+        }
+      }
+    }
+
+    // 3. Fallback / complemento específico para Spotify si aún falta título, artista o audio preview
+    if (isSpotify && (!artistName || !coverUrl || !previewAudioUrl)) {
+      let spotifyOfficialTitle: string | null =
+        songTitle !== 'Canción dedicada' ? songTitle : null;
+      let spotifyOfficialArtist: string | null = artistName;
+
+      // 3a. Spotify oEmbed (título y portada)
+      if (!spotifyOfficialTitle || !coverUrl) {
+        try {
+          const oembedRes = await fetch(
+            `https://open.spotify.com/oembed?url=${encodeURIComponent(
+              cleanUrl
+            )}`,
+            { signal: AbortSignal.timeout(4000) }
+          );
+          if (oembedRes.ok) {
+            const oembed = (await oembedRes.json()) as {
+              title?: string;
+              thumbnail_url?: string;
+            };
+            if (oembed.title) {
+              spotifyOfficialTitle = oembed.title;
+              if (!customTitle?.trim()) songTitle = oembed.title;
+            }
+            if (oembed.thumbnail_url && !coverUrl) {
+              coverUrl = oembed.thumbnail_url;
+            }
+          }
+        } catch {
+          // Continuar
+        }
+      }
+
+      // 3b. OpenGraph de Spotify (extrae el artista oficial exacto para no confundir con otro grupo)
+      if (!spotifyOfficialArtist || !spotifyOfficialTitle) {
+        try {
+          const pageRes = await fetch(cleanUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NuestraHistoria/1.0)' },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(4000),
+          });
+          if (pageRes.ok) {
+            const html = await pageRes.text();
+            const ogTitleMatch = html.match(
+              /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i
+            );
+            const ogDescMatch = html.match(
+              /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i
+            );
+            const musicianMatch = html.match(
+              /<meta[^>]+name=["']music:musician_description["'][^>]+content=["']([^"']+)["']/i
+            );
+            const titleTagMatch = html.match(/<title>([^<]+)<\/title>/i);
+
+            if (ogTitleMatch?.[1] && !spotifyOfficialTitle) {
+              spotifyOfficialTitle = decodeHtmlEntities(ogTitleMatch[1]);
+              if (!customTitle?.trim()) songTitle = spotifyOfficialTitle;
+            }
+
+            if (musicianMatch?.[1] && !spotifyOfficialArtist) {
+              spotifyOfficialArtist = decodeHtmlEntities(musicianMatch[1]);
+            } else if (ogDescMatch?.[1] && !spotifyOfficialArtist) {
+              // Formato típico de Spotify: "LATIN MAFIA · Canción · 2024" o "LATIN MAFIA · Song · 2024"
+              const firstPart = decodeHtmlEntities(ogDescMatch[1]).split('·')[0]?.trim();
+              if (firstPart && firstPart.length <= 80) {
+                spotifyOfficialArtist = firstPart;
+              }
+            } else if (titleTagMatch?.[1] && !spotifyOfficialArtist) {
+              const byMatch = decodeHtmlEntities(titleTagMatch[1]).match(
+                /(?:by|de)\s+(.+?)\s*\|\s*Spotify/i
+              );
+              if (byMatch?.[1]) {
+                spotifyOfficialArtist = byMatch[1].trim();
+              }
+            }
+
+            if (spotifyOfficialArtist) {
+              artistName = spotifyOfficialArtist;
+            }
+          }
+        } catch {
+          // Continuar
+        }
+      }
+
+      // 3c. Si aún no tenemos previewAudioUrl, buscar en iTunes con Título + Artista y validar coincidencia estricta
+      if (!previewAudioUrl && (spotifyOfficialTitle || customTitle)) {
+        const titleForSearch = spotifyOfficialTitle || customTitle || '';
+        const searchTerm = [titleForSearch, spotifyOfficialArtist]
+          .filter(Boolean)
+          .join(' ');
+
+        const itunesRes = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(
+            searchTerm
+          )}&entity=song&limit=10&country=MX`,
           { signal: AbortSignal.timeout(4000) }
         );
-        if (lookupRes.ok) {
-          const lookupData = await lookupRes.json();
-          const track =
-            lookupData?.results?.find(
-              (r: { wrapperType?: string }) => r.wrapperType === 'track'
-            ) || lookupData?.results?.[0];
 
-          if (track) {
-            previewAudioUrl = track.previewUrl || null;
-            artistName = track.artistName || null;
-            if (!customTitle?.trim() && track.trackName) {
-              songTitle = track.trackName;
+        if (itunesRes.ok) {
+          const itunesData = await itunesRes.json();
+          const candidates = (itunesData?.results || []) as ItunesTrackCandidate[];
+          const matched = pickBestItunesMatch(
+            candidates,
+            titleForSearch,
+            spotifyOfficialArtist
+          );
+
+          if (matched) {
+            previewAudioUrl = matched.previewUrl || null;
+            if (!artistName && matched.artistName) {
+              artistName = matched.artistName;
             }
-            if (track.artworkUrl100) {
-              coverUrl = String(track.artworkUrl100).replace(
+            if (!appleMusicUrl && matched.trackViewUrl) {
+              appleMusicUrl = matched.trackViewUrl;
+            }
+            if (!coverUrl && matched.artworkUrl100) {
+              coverUrl = String(matched.artworkUrl100).replace(
                 '100x100bb',
                 '600x600bb'
               );
             }
-            if (track.trackName) {
-              const q = `${track.trackName} ${track.artistName || ''}`.trim();
-              spotifyUrl = `https://open.spotify.com/search/${encodeURIComponent(
-                q
-              )}`;
-            }
+          }
+        }
+      }
+    } else if (isApple && (!previewAudioUrl || !artistName || !coverUrl)) {
+      // Lookup directo por ID en enlaces de Apple Music (?i=12345 o /song/nombre/12345)
+      const trackIdMatch =
+        cleanUrl.match(/[?&]i=(\d+)/) || cleanUrl.match(/\/(\d+)(?:\?|$)/);
+      if (trackIdMatch?.[1]) {
+        const track = await fetchItunesTrackById(trackIdMatch[1]);
+        if (track) {
+          previewAudioUrl = previewAudioUrl || track.previewUrl || null;
+          artistName = artistName || track.artistName || null;
+          if (!customTitle?.trim() && track.trackName) {
+            songTitle = track.trackName;
+          }
+          if (!coverUrl && track.artworkUrl100) {
+            coverUrl = String(track.artworkUrl100).replace(
+              '100x100bb',
+              '600x600bb'
+            );
+          }
+          if (!spotifyUrl && track.trackName) {
+            const q = `${track.trackName} ${track.artistName || ''}`.trim();
+            spotifyUrl = `https://open.spotify.com/search/${encodeURIComponent(
+              q
+            )}`;
           }
         }
       }
@@ -1232,6 +1521,26 @@ async function resolveSongMetadataForAutoplay(
     appleMusicUrl,
     spotifyUrl,
   };
+}
+
+export async function previewDailySongLinkAction(sourceUrl: string): Promise<{
+  ok: boolean;
+  preview?: ResolvedSongMetadata;
+  error?: string;
+}> {
+  const trimmed = sourceUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Pega un enlace válido.' };
+  }
+
+  try {
+    new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'El enlace aún no es una URL válida.' };
+  }
+
+  const meta = await resolveSongMetadataForAutoplay(trimmed);
+  return { ok: true, preview: meta };
 }
 
 export async function scheduleDailySongAction(input: {
