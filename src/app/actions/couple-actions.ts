@@ -691,17 +691,103 @@ export async function openAdventDaySurpriseAction(dayId: string) {
   return { ok: true, data };
 }
 
+function isVideoUrlString(url: string): boolean {
+  const clean = url.split('?')[0].split('#')[0];
+  return /\.(mp4|mov|webm|m4v|ogg)$/i.test(clean);
+}
+
+function pickFirstPhotoUrl(
+  mediaUrls: string[],
+  preferredCoverUrl?: string | null
+): string | null {
+  if (preferredCoverUrl && !isVideoUrlString(preferredCoverUrl)) {
+    return preferredCoverUrl;
+  }
+  const firstImage = mediaUrls.find((u) => Boolean(u) && !isVideoUrlString(u));
+  return firstImage || null;
+}
+
+function inferDateMoodFromMemory(
+  entryType: MemoryEntryType,
+  tags: string[]
+): DateMood {
+  if (entryType === 'resilience') return 'difficult_overcome';
+  if (tags.includes('viajes')) return 'adventure';
+  if (entryType === 'milestone' || tags.includes('aniversarios')) {
+    return 'radiant';
+  }
+  return 'romantic';
+}
+
+async function syncCitaMemoryToDatesMet(params: {
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  relationshipId: string;
+  userId: string;
+  memoryDate: string;
+  title: string;
+  description: string;
+  location: string;
+  tags: string[];
+  entryType: MemoryEntryType;
+  mediaUrls: string[];
+  coverPhotoUrl?: string | null;
+}) {
+  if (!params.tags.includes('citas')) return;
+
+  const cleanTitle = params.title.trim();
+  const cleanDesc = params.description.trim();
+  const combinedNote =
+    cleanTitle && cleanDesc
+      ? `${cleanTitle}\n${cleanDesc}`
+      : cleanTitle || cleanDesc || 'Cita registrada desde Memorias';
+  const cleanLocation = params.location.trim() || null;
+  const chosenPhoto = pickFirstPhotoUrl(params.mediaUrls, params.coverPhotoUrl);
+  const mood = inferDateMoodFromMemory(params.entryType, params.tags);
+
+  const { data: existingDate } = await params.supabase
+    .from('dates_met')
+    .select('id, photo_url, location')
+    .eq('relationship_id', params.relationshipId)
+    .eq('date', params.memoryDate)
+    .maybeSingle();
+
+  await params.supabase.from('dates_met').upsert(
+    {
+      relationship_id: params.relationshipId,
+      date: params.memoryDate,
+      location: cleanLocation || existingDate?.location || null,
+      note: combinedNote,
+      mood,
+      photo_url: chosenPhoto || existingDate?.photo_url || null,
+      created_by: params.userId,
+    },
+    { onConflict: 'relationship_id,date' }
+  );
+}
+
 export async function createMemoryAction(input: {
   relationshipId: string;
   title: string;
   description: string;
   memoryDate: string;
   mediaUrls: string[];
+  coverPhotoUrl?: string | null;
   tags: string[];
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   entryType: MemoryEntryType;
   isFavorite?: boolean;
-}): Promise<{ ok: boolean; memory?: Memory; error?: string }> {
+}): Promise<{ ok: boolean; memory?: Memory; syncedToCita?: boolean; error?: string }> {
+  const cleanLat =
+    typeof input.latitude === 'number' && Number.isFinite(input.latitude)
+      ? input.latitude
+      : null;
+  const cleanLng =
+    typeof input.longitude === 'number' && Number.isFinite(input.longitude)
+      ? input.longitude
+      : null;
+
   if (!isSupabaseConfigured()) {
     return {
       ok: true,
@@ -714,6 +800,8 @@ export async function createMemoryAction(input: {
         media_urls: input.mediaUrls,
         tags: input.tags,
         location: input.location.trim() || null,
+        latitude: cleanLat,
+        longitude: cleanLng,
         entry_type: input.entryType,
         is_favorite: input.isFavorite ?? true,
         created_by: null,
@@ -729,22 +817,42 @@ export async function createMemoryAction(input: {
 
   if (!user) return { ok: false, error: 'Sesión no encontrada.' };
 
-  const { data, error } = await supabase
+  const basePayload = {
+    relationship_id: input.relationshipId,
+    title: input.title.trim(),
+    description: input.description.trim() || null,
+    memory_date: input.memoryDate,
+    media_urls: input.mediaUrls,
+    tags: input.tags,
+    location: input.location.trim() || null,
+    entry_type: input.entryType,
+    is_favorite: input.isFavorite ?? true,
+    created_by: user.id,
+  };
+
+  let { data, error } = await supabase
     .from('memories')
     .insert({
-      relationship_id: input.relationshipId,
-      title: input.title.trim(),
-      description: input.description.trim() || null,
-      memory_date: input.memoryDate,
-      media_urls: input.mediaUrls,
-      tags: input.tags,
-      location: input.location.trim() || null,
-      entry_type: input.entryType,
-      is_favorite: input.isFavorite ?? true,
-      created_by: user.id,
+      ...basePayload,
+      latitude: cleanLat,
+      longitude: cleanLng,
     })
     .select('*')
     .single();
+
+  // Si aún no se corre la migración de columnas geo, guardar sin romper
+  if (
+    error &&
+    (error.message.includes('latitude') || error.message.includes('longitude'))
+  ) {
+    const retry = await supabase
+      .from('memories')
+      .insert(basePayload)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     return {
@@ -753,8 +861,30 @@ export async function createMemoryAction(input: {
     };
   }
 
+  // Si la memoria incluye la categoría #citas, sincronizar automáticamente al calendario de Citas
+  const syncedToCita = input.tags.includes('citas');
+  if (syncedToCita) {
+    try {
+      await syncCitaMemoryToDatesMet({
+        supabase,
+        relationshipId: input.relationshipId,
+        userId: user.id,
+        memoryDate: input.memoryDate,
+        title: input.title,
+        description: input.description,
+        location: input.location,
+        tags: input.tags,
+        entryType: input.entryType,
+        mediaUrls: input.mediaUrls,
+        coverPhotoUrl: input.coverPhotoUrl,
+      });
+    } catch {
+      // No interrumpir el guardado de la memoria si falla el sync secundario
+    }
+  }
+
   revalidatePath('/');
-  return { ok: true, memory: data as Memory };
+  return { ok: true, memory: data as Memory, syncedToCita };
 }
 
 export async function toggleMemoryFavoriteAction(
@@ -923,29 +1053,64 @@ export async function updateMemoryAction(input: {
   description: string;
   memoryDate: string;
   mediaUrls: string[];
+  coverPhotoUrl?: string | null;
   tags: string[];
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   entryType: MemoryEntryType;
-}): Promise<{ ok: boolean; memory?: Memory; error?: string }> {
+}): Promise<{ ok: boolean; memory?: Memory; syncedToCita?: boolean; error?: string }> {
   if (!isSupabaseConfigured()) {
     return { ok: true };
   }
 
+  const cleanLat =
+    typeof input.latitude === 'number' && Number.isFinite(input.latitude)
+      ? input.latitude
+      : null;
+  const cleanLng =
+    typeof input.longitude === 'number' && Number.isFinite(input.longitude)
+      ? input.longitude
+      : null;
+
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const baseUpdate = {
+    title: input.title.trim(),
+    description: input.description.trim() || null,
+    memory_date: input.memoryDate,
+    media_urls: input.mediaUrls,
+    tags: input.tags,
+    location: input.location.trim() || null,
+    entry_type: input.entryType,
+  };
+
+  let { data, error } = await supabase
     .from('memories')
     .update({
-      title: input.title.trim(),
-      description: input.description.trim() || null,
-      memory_date: input.memoryDate,
-      media_urls: input.mediaUrls,
-      tags: input.tags,
-      location: input.location.trim() || null,
-      entry_type: input.entryType,
+      ...baseUpdate,
+      latitude: cleanLat,
+      longitude: cleanLng,
     })
     .eq('id', input.memoryId)
     .select('*')
     .single();
+
+  if (
+    error &&
+    (error.message.includes('latitude') || error.message.includes('longitude'))
+  ) {
+    const retry = await supabase
+      .from('memories')
+      .update(baseUpdate)
+      .eq('id', input.memoryId)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     return {
@@ -954,8 +1119,206 @@ export async function updateMemoryAction(input: {
     };
   }
 
+  const updatedMemory = data as Memory;
+  const syncedToCita = input.tags.includes('citas');
+  if (syncedToCita && user) {
+    try {
+      await syncCitaMemoryToDatesMet({
+        supabase,
+        relationshipId: updatedMemory.relationship_id,
+        userId: user.id,
+        memoryDate: input.memoryDate,
+        title: input.title,
+        description: input.description,
+        location: input.location,
+        tags: input.tags,
+        entryType: input.entryType,
+        mediaUrls: input.mediaUrls,
+        coverPhotoUrl: input.coverPhotoUrl,
+      });
+    } catch {
+      // Silencioso
+    }
+  }
+
   revalidatePath('/');
-  return { ok: true, memory: data as Memory };
+  return { ok: true, memory: updatedMemory, syncedToCita };
+}
+
+export interface PlaceSuggestion {
+  label: string;
+  subtitle: string;
+  latitude: number;
+  longitude: number;
+}
+
+export async function searchPlacesAction(
+  query: string
+): Promise<{ ok: boolean; results: PlaceSuggestion[] }> {
+  const q = query.trim();
+  if (q.length < 2) return { ok: true, results: [] };
+
+  try {
+    // 1. Photon (Komoot / OpenStreetMap) — gratuito, sin API key y súper rápido para lugares/cafés/parques
+    const photonRes = await fetch(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=es`,
+      {
+        headers: { 'User-Agent': 'NuestraHistoriaPWA/1.0' },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+
+    if (photonRes.ok) {
+      const data = (await photonRes.json()) as {
+        features?: {
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            name?: string;
+            street?: string;
+            district?: string;
+            city?: string;
+            state?: string;
+            country?: string;
+          };
+        }[];
+      };
+
+      const parsed: PlaceSuggestion[] = [];
+      for (const f of data.features || []) {
+        const coords = f.geometry?.coordinates;
+        const p = f.properties;
+        if (!coords || coords.length < 2 || !p) continue;
+        const mainName = p.name || p.street || p.city || q;
+        const subParts = [p.district, p.city, p.state, p.country]
+          .filter((part): part is string => Boolean(part && part !== mainName));
+        const uniqueSub = Array.from(new Set(subParts)).slice(0, 3).join(', ');
+        parsed.push({
+          label: mainName,
+          subtitle: uniqueSub,
+          latitude: Number(coords[1].toFixed(6)),
+          longitude: Number(coords[0].toFixed(6)),
+        });
+      }
+
+      if (parsed.length > 0) {
+        return { ok: true, results: parsed };
+      }
+    }
+
+    // 2. Respaldo Nominatim (OpenStreetMap)
+    const nomRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+        q
+      )}&limit=5&accept-language=es`,
+      {
+        headers: { 'User-Agent': 'NuestraHistoriaPWA/1.0' },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+
+    if (nomRes.ok) {
+      const items = (await nomRes.json()) as {
+        display_name?: string;
+        name?: string;
+        lat?: string;
+        lon?: string;
+      }[];
+      const results: PlaceSuggestion[] = items
+        .map((it) => {
+          const lat = Number(it.lat);
+          const lng = Number(it.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const parts = (it.display_name || '').split(',').map((s) => s.trim());
+          const label = it.name || parts[0] || q;
+          const subtitle = parts.slice(1, 4).join(', ');
+          return {
+            label,
+            subtitle,
+            latitude: Number(lat.toFixed(6)),
+            longitude: Number(lng.toFixed(6)),
+          };
+        })
+        .filter((x): x is PlaceSuggestion => Boolean(x));
+
+      return { ok: true, results };
+    }
+  } catch {
+    // Continuar en silencio si no hay conexión externa
+  }
+
+  return { ok: true, results: [] };
+}
+
+export async function reverseGeocodeAction(
+  latitude: number,
+  longitude: number
+): Promise<{ ok: boolean; placeName: string | null }> {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return { ok: false, placeName: null };
+  }
+
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=17&accept-language=es`,
+      {
+        headers: { 'User-Agent': 'NuestraHistoriaPWA/1.0' },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+
+    if (res.ok) {
+      const data = (await res.json()) as {
+        name?: string;
+        display_name?: string;
+        address?: {
+          amenity?: string;
+          tourism?: string;
+          leisure?: string;
+          shop?: string;
+          road?: string;
+          neighbourhood?: string;
+          suburb?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+          state?: string;
+        };
+      };
+
+      const a = data.address;
+      const spot =
+        data.name ||
+        a?.amenity ||
+        a?.tourism ||
+        a?.leisure ||
+        a?.shop ||
+        a?.neighbourhood ||
+        a?.suburb ||
+        a?.road;
+      const area = a?.suburb || a?.city || a?.town || a?.village || a?.state;
+
+      const parts = Array.from(
+        new Set([spot, area].filter((v): v is string => Boolean(v)))
+      );
+      if (parts.length > 0) {
+        return { ok: true, placeName: parts.join(', ') };
+      }
+      if (data.display_name) {
+        return {
+          ok: true,
+          placeName: data.display_name
+            .split(',')
+            .slice(0, 2)
+            .map((s) => s.trim())
+            .join(', '),
+        };
+      }
+    }
+  } catch {
+    // Ignorar error de red
+  }
+
+  return { ok: false, placeName: null };
 }
 
 export async function addEntryCommentAction(input: {

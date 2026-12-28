@@ -15,21 +15,29 @@ import {
   ChevronLeft,
   ChevronRight,
   Pencil,
+  Star,
 } from 'lucide-react';
 import { registerDateMetAction } from '@/app/actions/couple-actions';
-import { uploadCouplePhoto } from '@/lib/media-upload';
+import { isVideoMediaUrl, uploadCouplePhoto } from '@/lib/media-upload';
 import { MutualCommentsSection } from './MutualCommentsSection';
-import type { DateMet, DateMood, EntryComment } from '@/types/database';
+import type { DateMet, DateMood, EntryComment, Memory } from '@/types/database';
 
 interface CalendarDatesModuleProps {
   relationshipId: string;
   currentUserId: string;
   currentUserName: string;
   initialDatesMet: DateMet[];
+  memories?: Memory[];
   entryComments: EntryComment[];
   onCommentAdded: (cmt: EntryComment) => void;
   onCommentDeleted: (id: string) => void;
   initialNowIso: string;
+}
+
+interface LocalDatePhotoDraft {
+  id: string;
+  file: File;
+  previewUrl: string;
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -39,6 +47,7 @@ export function CalendarDatesModule({
   currentUserId,
   currentUserName,
   initialDatesMet,
+  memories = [],
   entryComments,
   onCommentAdded,
   onCommentDeleted,
@@ -61,8 +70,12 @@ export function CalendarDatesModule({
   const [noteInput, setNoteInput] = useState('');
   const [moodInput, setMoodInput] = useState<DateMood>('romantic');
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
-  const [datePhotoFile, setDatePhotoFile] = useState<File | null>(null);
-  const [datePhotoPreview, setDatePhotoPreview] = useState<string | null>(null);
+  const [datePhotoDrafts, setDatePhotoDrafts] = useState<LocalDatePhotoDraft[]>(
+    []
+  );
+  const [selectedDraftCoverId, setSelectedDraftCoverId] = useState<
+    string | null
+  >(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -150,7 +163,64 @@ export function CalendarDatesModule({
     };
   }, [datesByDayMap, datesMet]);
 
+  const selectedDateStr = `${monthPrefix}-${String(selectedDay).padStart(
+    2,
+    '0'
+  )}`;
   const selectedEntry = datesByDayMap.get(selectedDay);
+
+  // Mapa rápido de fotos de memorias por fecha (para respaldo y selector de portada en Citas)
+  const memoryPhotosByDate = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const mem of memories) {
+      const imgs = (mem.media_urls || []).filter(
+        (u) => Boolean(u) && !isVideoMediaUrl(u)
+      );
+      if (imgs.length === 0) continue;
+      const existing = map.get(mem.memory_date) || [];
+      map.set(mem.memory_date, Array.from(new Set([...existing, ...imgs])));
+    }
+    return map;
+  }, [memories]);
+
+  // Todas las fotos disponibles para el día seleccionado (foto de la cita + fotos de memorias de ese día)
+  const availablePhotosForSelectedDay = useMemo(() => {
+    const list: string[] = [];
+    if (selectedEntry?.photo_url && !isVideoMediaUrl(selectedEntry.photo_url)) {
+      list.push(selectedEntry.photo_url);
+    }
+    const memPhotos = memoryPhotosByDate.get(selectedDateStr) || [];
+    for (const u of memPhotos) {
+      if (!list.includes(u)) list.push(u);
+    }
+    return list;
+  }, [selectedEntry?.photo_url, memoryPhotosByDate, selectedDateStr]);
+
+  const handleQuickChangeDayCover = (photoUrl: string) => {
+    if (!selectedEntry || selectedEntry.photo_url === photoUrl) return;
+    const dateStr = selectedEntry.date;
+
+    setDatesMet((prev) =>
+      prev.map((d) => (d.date === dateStr ? { ...d, photo_url: photoUrl } : d))
+    );
+
+    startTransition(async () => {
+      const res = await registerDateMetAction({
+        relationshipId,
+        date: dateStr,
+        location: selectedEntry.location || 'Cita especial',
+        note: selectedEntry.note || 'Un día hermoso juntos.',
+        mood: selectedEntry.mood || 'romantic',
+        photoUrl,
+      });
+      if (res.ok && 'savedRow' in res && res.savedRow) {
+        const saved = res.savedRow as DateMet;
+        setDatesMet((prev) =>
+          prev.map((d) => (d.date === dateStr ? saved : d))
+        );
+      }
+    });
+  };
 
   const openFormForSelectedDay = () => {
     if (selectedEntry) {
@@ -162,23 +232,30 @@ export function CalendarDatesModule({
       setLocationInput('');
       setNoteInput('');
       setMoodInput('romantic');
-      setExistingPhotoUrl(null);
+      const fallbackMemPhoto =
+        (memoryPhotosByDate.get(selectedDateStr) || [])[0] || null;
+      setExistingPhotoUrl(fallbackMemPhoto);
     }
-    if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
-    setDatePhotoFile(null);
-    setDatePhotoPreview(null);
+    datePhotoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
+    setDatePhotoDrafts([]);
+    setSelectedDraftCoverId(null);
     setShowForm(true);
   };
 
   const handleSaveDateMet = async (e: React.FormEvent) => {
     e.preventDefault();
-    const dateStr = `${monthPrefix}-${String(selectedDay).padStart(2, '0')}`;
+    const dateStr = selectedDateStr;
 
     let finalPhotoUrl: string | null = existingPhotoUrl;
-    if (datePhotoFile) {
+    const chosenDraft =
+      datePhotoDrafts.find((d) => d.id === selectedDraftCoverId) ||
+      datePhotoDrafts[0] ||
+      null;
+
+    if (chosenDraft) {
       setIsUploadingPhoto(true);
       const upRes = await uploadCouplePhoto({
-        file: datePhotoFile,
+        file: chosenDraft.file,
         relationshipId,
         folder: 'dates',
       });
@@ -206,9 +283,9 @@ export function CalendarDatesModule({
       ...prev.filter((d) => d.date !== dateStr),
     ]);
     setShowForm(false);
-    if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
-    setDatePhotoFile(null);
-    setDatePhotoPreview(null);
+    datePhotoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
+    setDatePhotoDrafts([]);
+    setSelectedDraftCoverId(null);
 
     startTransition(async () => {
       const res = await registerDateMetAction({
@@ -340,13 +417,22 @@ export function CalendarDatesModule({
 
         <div className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
-            <div key={`empty-${idx}`} className="h-11" />
+            <div key={`empty-${idx}`} className="aspect-square" />
           ))}
 
           {Array.from({ length: daysInMonth }).map((_, idx) => {
             const dayNumber = idx + 1;
+            const dayYmd = `${monthPrefix}-${String(dayNumber).padStart(
+              2,
+              '0'
+            )}`;
             const metEntry = datesByDayMap.get(dayNumber);
             const isSelected = selectedDay === dayNumber;
+            const dayCoverPhoto = metEntry
+              ? metEntry.photo_url ||
+                (memoryPhotosByDate.get(dayYmd) || [])[0] ||
+                null
+              : null;
 
             return (
               <motion.button
@@ -357,19 +443,37 @@ export function CalendarDatesModule({
                   setSelectedDay(dayNumber);
                   setShowForm(false);
                 }}
-                className={`relative h-11 rounded-xl text-xs font-medium flex flex-col items-center justify-center transition-all ${
+                className={`relative aspect-square min-h-[44px] rounded-xl overflow-hidden text-xs font-medium flex flex-col items-center justify-center transition-all ${
                   metEntry
                     ? isSelected
-                      ? 'bg-nh-primary-hover text-white ring-2 ring-nh-primary/40 font-bold'
+                      ? 'bg-nh-primary-hover text-white ring-2 ring-nh-primary font-bold scale-[1.03] z-10'
                       : 'bg-nh-primary text-white shadow-xs font-semibold'
                     : isSelected
                     ? 'bg-nh-surface-2 text-nh-primary border border-nh-primary font-semibold'
                     : 'bg-nh-bg text-nh-ink hover:bg-nh-surface-2'
                 }`}
               >
-                <span>{dayNumber}</span>
+                {/* Portada fotográfica del día cuando esa cita tiene foto */}
+                {dayCoverPhoto && (
+                  <>
+                    <img
+                      src={dayCoverPhoto}
+                      alt={metEntry?.location || `Día ${dayNumber}`}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/15" />
+                  </>
+                )}
+
+                <span
+                  className={`relative z-10 leading-none ${
+                    dayCoverPhoto ? 'font-bold drop-shadow-xs text-white' : ''
+                  }`}
+                >
+                  {dayNumber}
+                </span>
                 {metEntry && (
-                  <Heart className="w-2.5 h-2.5 fill-nh-hero-tint text-nh-hero-tint mt-0.5" />
+                  <Heart className="relative z-10 w-2.5 h-2.5 fill-nh-hero-tint text-nh-hero-tint mt-0.5 drop-shadow-xs" />
                 )}
               </motion.button>
             );
@@ -456,47 +560,150 @@ export function CalendarDatesModule({
               ))}
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-nh-muted-dark mb-1.5">
-                Fotografía del día (opcional)
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-nh-muted-dark">
+                Portada fotográfica del día (si eliges varias, toca cuál será
+                la portada)
               </label>
-              {datePhotoPreview || existingPhotoUrl ? (
+
+              {/* Fotos disponibles desde Memorias de este mismo día */}
+              {availablePhotosForSelectedDay.length > 0 &&
+                datePhotoDrafts.length === 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-nh-muted block">
+                      Fotos guardadas de este día:
+                    </span>
+                    <div className="grid grid-cols-4 gap-2">
+                      {availablePhotosForSelectedDay.map((url) => {
+                        const isChosen = existingPhotoUrl === url;
+                        return (
+                          <button
+                            key={url}
+                            type="button"
+                            onClick={() => setExistingPhotoUrl(url)}
+                            className={`relative aspect-square rounded-xl overflow-hidden border transition-all ${
+                              isChosen
+                                ? 'border-nh-primary ring-2 ring-nh-primary/40'
+                                : 'border-nh-border-strong opacity-80 hover:opacity-100'
+                            }`}
+                          >
+                            <img
+                              src={url}
+                              alt="Opción de portada"
+                              className="w-full h-full object-cover"
+                            />
+                            {isChosen && (
+                              <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-nh-primary text-white text-[9px] font-bold inline-flex items-center gap-0.5">
+                                <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
+                                Portada
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              {datePhotoDrafts.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {datePhotoDrafts.map((draft, idx) => {
+                    const isCover = selectedDraftCoverId
+                      ? selectedDraftCoverId === draft.id
+                      : idx === 0;
+                    return (
+                      <div
+                        key={draft.id}
+                        className={`relative aspect-square rounded-2xl overflow-hidden border ${
+                          isCover
+                            ? 'border-nh-primary ring-2 ring-nh-primary/40'
+                            : 'border-nh-border-strong'
+                        }`}
+                      >
+                        <img
+                          src={draft.previewUrl}
+                          alt="Foto seleccionada"
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDraftCoverId(draft.id)}
+                          className={`absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold inline-flex items-center gap-0.5 ${
+                            isCover
+                              ? 'bg-nh-primary text-white'
+                              : 'bg-black/60 text-white/90'
+                          }`}
+                        >
+                          <Star
+                            className={`w-2.5 h-2.5 ${
+                              isCover ? 'fill-amber-300 text-amber-300' : ''
+                            }`}
+                          />
+                          <span>{isCover ? 'Portada' : 'Elegir'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            URL.revokeObjectURL(draft.previewUrl);
+                            setDatePhotoDrafts((prev) =>
+                              prev.filter((d) => d.id !== draft.id)
+                            );
+                          }}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/65 text-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : existingPhotoUrl ? (
                 <div className="relative rounded-2xl overflow-hidden border border-nh-border-strong">
                   <img
-                    src={datePhotoPreview || existingPhotoUrl!}
-                    alt="Vista previa"
+                    src={existingPhotoUrl}
+                    alt="Portada del día"
                     className="w-full h-40 object-cover"
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      if (datePhotoPreview) URL.revokeObjectURL(datePhotoPreview);
-                      setDatePhotoFile(null);
-                      setDatePhotoPreview(null);
-                      setExistingPhotoUrl(null);
-                    }}
+                    onClick={() => setExistingPhotoUrl(null)}
                     className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              ) : (
-                <label className="cursor-pointer w-full py-3 px-4 rounded-2xl border border-dashed border-nh-border-strong bg-nh-bg hover:bg-[#F3EAE6] flex items-center justify-center gap-2 text-xs font-medium text-nh-primary">
-                  <ImagePlus className="w-4 h-4" />
-                  <span>Adjuntar foto de este día</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      setDatePhotoFile(f);
-                      setDatePhotoPreview(URL.createObjectURL(f));
-                    }}
-                    className="hidden"
-                  />
-                </label>
-              )}
+              ) : null}
+
+              <label className="cursor-pointer w-full py-2.5 px-4 rounded-2xl border border-dashed border-nh-border-strong bg-nh-bg hover:bg-nh-surface flex items-center justify-center gap-2 text-xs font-medium text-nh-primary">
+                <ImagePlus className="w-4 h-4" />
+                <span>
+                  {existingPhotoUrl || datePhotoDrafts.length > 0
+                    ? 'Subir otra foto para portada'
+                    : 'Adjuntar foto(s) de este día'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []).slice(0, 6);
+                    if (!files.length) return;
+                    const created = files.map((file) => ({
+                      id: `${Date.now()}-${Math.random()
+                        .toString(36)
+                        .slice(2, 6)}`,
+                      file,
+                      previewUrl: URL.createObjectURL(file),
+                    }));
+                    setDatePhotoDrafts((prev) => [...prev, ...created]);
+                    if (!selectedDraftCoverId && created[0]) {
+                      setSelectedDraftCoverId(created[0].id);
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </label>
             </div>
 
             <button
@@ -550,12 +757,56 @@ export function CalendarDatesModule({
                   {selectedEntry.note}
                 </p>
 
-                {selectedEntry.photo_url && (
+                {(selectedEntry.photo_url ||
+                  availablePhotosForSelectedDay[0]) && (
                   <img
-                    src={selectedEntry.photo_url}
+                    src={
+                      selectedEntry.photo_url ||
+                      availablePhotosForSelectedDay[0]
+                    }
                     alt={selectedEntry.location || 'Cita'}
                     className="w-full max-h-64 object-cover rounded-2xl border border-nh-border"
                   />
+                )}
+
+                {/* Selector rápido de portada del día cuando hay varias fotos de esa fecha */}
+                {availablePhotosForSelectedDay.length > 1 && (
+                  <div className="space-y-1.5 pt-1">
+                    <span className="text-[11px] font-semibold text-nh-muted-dark inline-flex items-center gap-1">
+                      <Star className="w-3 h-3 text-nh-primary" />
+                      Elegir portada de este día en el calendario:
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                      {availablePhotosForSelectedDay.map((url) => {
+                        const activeCover =
+                          (selectedEntry.photo_url ||
+                            availablePhotosForSelectedDay[0]) === url;
+                        return (
+                          <button
+                            key={url}
+                            type="button"
+                            onClick={() => handleQuickChangeDayCover(url)}
+                            className={`relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border transition-all ${
+                              activeCover
+                                ? 'border-nh-primary ring-2 ring-nh-primary/40 scale-105'
+                                : 'border-nh-border-strong opacity-75 hover:opacity-100'
+                            }`}
+                          >
+                            <img
+                              src={url}
+                              alt="Foto del día"
+                              className="w-full h-full object-cover"
+                            />
+                            {activeCover && (
+                              <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-nh-primary text-white flex items-center justify-center">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 {/* Comentarios Mutuos de esa Cita */}

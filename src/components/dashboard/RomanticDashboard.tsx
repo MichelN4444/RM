@@ -694,6 +694,7 @@ export function RomanticDashboard({
                 currentUserId={context.currentUser.id}
                 currentUserName={myName}
                 initialDatesMet={context.datesMet}
+                memories={context.memories}
                 entryComments={entryComments}
                 onCommentAdded={handleCommentAdded}
                 onCommentDeleted={handleCommentDeleted}

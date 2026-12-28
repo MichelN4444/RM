@@ -112,6 +112,8 @@ export interface Memory {
   media_urls: string[];
   tags: string[];
   location: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   entry_type: MemoryEntryType;
   is_favorite: boolean;
   created_by: string | null;

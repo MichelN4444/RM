@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useMemo, useTransition } from 'react';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
@@ -21,13 +23,19 @@ import {
   Pencil,
   Play,
   Film,
+  Globe,
+  LayoutGrid,
+  Star,
+  CalendarHeart,
 } from 'lucide-react';
 import {
   createMemoryAction,
   deleteMemoryAction,
+  reverseGeocodeAction,
   toggleMemoryFavoriteAction,
   updateMemoryAction,
 } from '@/app/actions/couple-actions';
+import { extractGpsFromPhotoFile } from '@/lib/exif-gps';
 import {
   isVideoFile,
   isVideoMediaUrl,
@@ -35,6 +43,30 @@ import {
 } from '@/lib/media-upload';
 import { MutualCommentsSection } from './MutualCommentsSection';
 import type { EntryComment, Memory, MemoryEntryType } from '@/types/database';
+
+const Memories3DMap = dynamic(
+  () => import('./Memories3DMap').then((mod) => mod.Memories3DMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[460px] rounded-[28px] bg-white border border-nh-border flex items-center justify-center text-xs text-nh-muted">
+        Cargando Mapa 3D de Recuerdos...
+      </div>
+    ),
+  }
+);
+
+const LocationPicker3D = dynamic(
+  () => import('./LocationPicker3D').then((mod) => mod.LocationPicker3D),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-24 rounded-2xl bg-nh-bg border border-nh-border-strong flex items-center justify-center text-xs text-nh-muted">
+        Preparando selector de ubicación 3D...
+      </div>
+    ),
+  }
+);
 
 interface TimelineMemoriesModuleProps {
   relationshipId: string;
@@ -75,6 +107,7 @@ export function TimelineMemoriesModule({
   compactFeedMode = false,
   onViewAll,
 }: TimelineMemoriesModuleProps) {
+  const router = useRouter();
   const [memories, setMemories] = useState<Memory[]>(initialMemories);
   useEffect(() => {
     setMemories(initialMemories);
@@ -83,6 +116,10 @@ export function TimelineMemoriesModule({
   const [selectedYear, setSelectedYear] = useState<string>('todos');
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
   const [showUploader, setShowUploader] = useState<boolean>(false);
+  const [memoriesView, setMemoriesView] = useState<'album' | 'map'>('album');
+  const [focusedMapMemoryId, setFocusedMapMemoryId] = useState<string | null>(
+    null
+  );
 
   // Modo edición colaborativa (si tiene ID edita una existente, si es null crea nueva)
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
@@ -92,12 +129,19 @@ export function TimelineMemoriesModule({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [exifDetectedNotice, setExifDetectedNotice] = useState<string | null>(
+    null
+  );
   const [memoryDate, setMemoryDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
   const [entryType, setEntryType] = useState<MemoryEntryType>('memory');
   const [chosenTags, setChosenTags] = useState<string[]>(['citas']);
   const [photoDrafts, setPhotoDrafts] = useState<SelectedPhotoDraft[]>([]);
+  // Foto seleccionada como portada (ej. "existing:<url>" o "draft:<id>")
+  const [selectedCoverKey, setSelectedCoverKey] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStatusText, setUploadStatusText] = useState<string>('');
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -132,14 +176,30 @@ export function TimelineMemoriesModule({
     return compactFeedMode ? list.slice(0, 3) : list;
   }, [memories, onlyFavorites, selectedYear, selectedTag, compactFeedMode]);
 
+  const pinnedMemoriesCount = useMemo(
+    () =>
+      memories.filter(
+        (m) =>
+          typeof m.latitude === 'number' &&
+          typeof m.longitude === 'number' &&
+          Number.isFinite(m.latitude) &&
+          Number.isFinite(m.longitude)
+      ).length,
+    [memories]
+  );
+
   const resetForm = () => {
     photoDrafts.forEach((d) => URL.revokeObjectURL(d.previewUrl));
     setEditingMemoryId(null);
     setExistingMediaUrls([]);
     setPhotoDrafts([]);
+    setSelectedCoverKey(null);
     setTitle('');
     setDescription('');
     setLocation('');
+    setLatitude(null);
+    setLongitude(null);
+    setExifDetectedNotice(null);
     setMemoryDate(new Date().toISOString().slice(0, 10));
     setEntryType('memory');
     setChosenTags(['citas']);
@@ -161,9 +221,14 @@ export function TimelineMemoriesModule({
     setEditingMemoryId(mem.id);
     setExistingMediaUrls(mem.media_urls || []);
     setPhotoDrafts([]);
+    const firstImg = (mem.media_urls || []).find((u) => !isVideoMediaUrl(u));
+    setSelectedCoverKey(firstImg ? `existing:${firstImg}` : null);
     setTitle(mem.title);
     setDescription(mem.description || '');
     setLocation(mem.location || '');
+    setLatitude(typeof mem.latitude === 'number' ? mem.latitude : null);
+    setLongitude(typeof mem.longitude === 'number' ? mem.longitude : null);
+    setExifDetectedNotice(null);
     setMemoryDate(mem.memory_date);
     setEntryType(mem.entry_type);
     setChosenTags(mem.tags?.length ? mem.tags : ['citas']);
@@ -174,12 +239,32 @@ export function TimelineMemoriesModule({
   const totalSelectedPhotosCount =
     existingMediaUrls.length + photoDrafts.length;
 
-  const handlePhotosPicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Resolver la portada activa (si no eligieron una o se borró, toma la primera foto)
+  const effectiveCoverKey = useMemo(() => {
+    const validKeys = [
+      ...existingMediaUrls
+        .filter((u) => !isVideoMediaUrl(u))
+        .map((u) => `existing:${u}`),
+      ...photoDrafts.filter((d) => !d.isVideo).map((d) => `draft:${d.id}`),
+    ];
+    if (validKeys.length === 0) return null;
+    if (selectedCoverKey && validKeys.includes(selectedCoverKey)) {
+      return selectedCoverKey;
+    }
+    return validKeys[0];
+  }, [existingMediaUrls, photoDrafts, selectedCoverKey]);
+
+  const totalImageCount =
+    existingMediaUrls.filter((u) => !isVideoMediaUrl(u)).length +
+    photoDrafts.filter((d) => !d.isVideo).length;
+
+  const handlePhotosPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
     const remainingSlots = Math.max(0, 6 - totalSelectedPhotosCount);
-    const accepted = files.slice(0, remainingSlots).map((file) => ({
+    const sliced = files.slice(0, remainingSlots);
+    const accepted = sliced.map((file) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       file,
       previewUrl: URL.createObjectURL(file),
@@ -188,6 +273,28 @@ export function TimelineMemoriesModule({
 
     setPhotoDrafts((prev) => [...prev, ...accepted]);
     e.target.value = '';
+
+    // Forma 1: Extraer coordenadas GPS (EXIF) automáticamente de las fotos originales antes de comprimirlas
+    if (latitude === null || longitude === null) {
+      for (const file of sliced) {
+        if (isVideoFile(file)) continue;
+        const gps = await extractGpsFromPhotoFile(file);
+        if (gps) {
+          setLatitude(gps.latitude);
+          setLongitude(gps.longitude);
+          setExifDetectedNotice(
+            `Ubicación detectada automáticamente desde "${file.name}"`
+          );
+          if (!location.trim()) {
+            const rev = await reverseGeocodeAction(gps.latitude, gps.longitude);
+            if (rev.placeName) {
+              setLocation(rev.placeName);
+            }
+          }
+          break;
+        }
+      }
+    }
   };
 
   const removeDraftPhoto = (id: string) => {
@@ -215,6 +322,7 @@ export function TimelineMemoriesModule({
     setUploadProgress(12);
 
     const newlyUploadedUrls: string[] = [];
+    const uploadedByDraftId = new Map<string, string>();
 
     if (photoDrafts.length > 0) {
       for (let i = 0; i < photoDrafts.length; i++) {
@@ -241,6 +349,7 @@ export function TimelineMemoriesModule({
         }
 
         newlyUploadedUrls.push(res.url);
+        uploadedByDraftId.set(currentDraft.id, res.url);
         setUploadProgress(
           Math.round(15 + ((i + 1) / photoDrafts.length) * 70)
         );
@@ -249,7 +358,23 @@ export function TimelineMemoriesModule({
       setUploadProgress(65);
     }
 
-    const finalMediaUrls = [...existingMediaUrls, ...newlyUploadedUrls];
+    // Determinar foto portada elegida y colocarla primero para álbum, Mapa 3D y calendario de Citas
+    let resolvedCoverUrl: string | null = null;
+    if (effectiveCoverKey?.startsWith('existing:')) {
+      resolvedCoverUrl = effectiveCoverKey.slice('existing:'.length);
+    } else if (effectiveCoverKey?.startsWith('draft:')) {
+      const draftId = effectiveCoverKey.slice('draft:'.length);
+      resolvedCoverUrl = uploadedByDraftId.get(draftId) || null;
+    }
+
+    const combinedUrls = [...existingMediaUrls, ...newlyUploadedUrls];
+    const finalMediaUrls =
+      resolvedCoverUrl && combinedUrls.includes(resolvedCoverUrl)
+        ? [
+            resolvedCoverUrl,
+            ...combinedUrls.filter((u) => u !== resolvedCoverUrl),
+          ]
+        : combinedUrls;
     const finalTags = chosenTags.length > 0 ? chosenTags : ['citas'];
 
     if (editingMemoryId) {
@@ -260,8 +385,11 @@ export function TimelineMemoriesModule({
         description,
         memoryDate,
         mediaUrls: finalMediaUrls,
+        coverPhotoUrl: resolvedCoverUrl,
         tags: finalTags,
         location,
+        latitude,
+        longitude,
         entryType,
       });
 
@@ -280,12 +408,17 @@ export function TimelineMemoriesModule({
         media_urls: finalMediaUrls,
         tags: finalTags,
         location: location.trim() || null,
+        latitude,
+        longitude,
         entry_type: entryType,
       };
 
       setMemories((prev) =>
         prev.map((m) => (m.id === editingMemoryId ? updatedObj : m))
       );
+      if (updateRes.syncedToCita) {
+        router.refresh();
+      }
     } else {
       setUploadStatusText('Guardando en su línea del tiempo...');
       const saveRes = await createMemoryAction({
@@ -294,8 +427,11 @@ export function TimelineMemoriesModule({
         description,
         memoryDate,
         mediaUrls: finalMediaUrls,
+        coverPhotoUrl: resolvedCoverUrl,
         tags: finalTags,
         location,
+        latitude,
+        longitude,
         entryType,
         isFavorite: true,
       });
@@ -308,6 +444,9 @@ export function TimelineMemoriesModule({
       }
 
       setMemories((prev) => [saveRes.memory!, ...prev]);
+      if (saveRes.syncedToCita) {
+        router.refresh();
+      }
     }
 
     setUploadProgress(100);
@@ -337,17 +476,17 @@ export function TimelineMemoriesModule({
 
   return (
     <section className="space-y-4">
-      {/* Cabecera de Línea del Tiempo */}
-      <div className="flex items-start justify-between gap-3">
+      {/* Cabecera de Línea del Tiempo + Selector Álbum / Mapa 3D */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base sm:text-lg font-serif font-semibold text-nh-ink">
             {compactFeedMode
               ? 'Línea del Tiempo Reciente'
-              : 'Álbum de Memorias y Línea del Tiempo'}
+              : 'Álbum de Memorias y Mapa 3D'}
           </h2>
           <p className="text-xs text-nh-muted mt-0.5 leading-relaxed">
-            Recuerdos editables por ambos y espacio para comentar cómo se
-            sintieron
+            Recuerdos con fotos, videos, comentarios y pines en 3D de donde han
+            estado
           </p>
         </div>
 
@@ -360,15 +499,44 @@ export function TimelineMemoriesModule({
             Ver álbum →
           </button>
         ) : (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            onClick={startCreatingNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Subir memoria</span>
-          </motion.button>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <div className="inline-flex p-1 rounded-2xl bg-white border border-nh-border-strong shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setMemoriesView('album')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                  memoriesView === 'album'
+                    ? 'bg-nh-primary text-white shadow-2xs'
+                    : 'text-nh-muted-dark hover:text-nh-ink'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Álbum</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemoriesView('map')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
+                  memoriesView === 'map'
+                    ? 'bg-nh-primary text-white shadow-2xs'
+                    : 'text-nh-muted-dark hover:text-nh-ink'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Mapa 3D ({pinnedMemoriesCount})</span>
+              </button>
+            </div>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={startCreatingNew}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-nh-primary text-white text-xs font-semibold shadow-xs shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Subir memoria</span>
+            </motion.button>
+          </div>
         )}
       </div>
 
@@ -439,10 +607,16 @@ export function TimelineMemoriesModule({
                 <div className="grid grid-cols-3 gap-2.5">
                   {existingMediaUrls.map((url) => {
                     const isVid = isVideoMediaUrl(url);
+                    const key = `existing:${url}`;
+                    const isCover = !isVid && effectiveCoverKey === key;
                     return (
                       <div
                         key={url}
-                        className="relative aspect-square rounded-2xl overflow-hidden border border-nh-border-strong bg-black/5"
+                        className={`relative aspect-square rounded-2xl overflow-hidden border bg-black/5 ${
+                          isCover
+                            ? 'border-nh-primary ring-2 ring-nh-primary/40'
+                            : 'border-nh-border-strong'
+                        }`}
                       >
                         {isVid ? (
                           <>
@@ -459,11 +633,31 @@ export function TimelineMemoriesModule({
                             </span>
                           </>
                         ) : (
-                          <img
-                            src={url}
-                            alt="Foto guardada"
-                            className="w-full h-full object-cover"
-                          />
+                          <>
+                            <img
+                              src={url}
+                              alt="Foto guardada"
+                              className="w-full h-full object-cover"
+                            />
+                            {totalImageCount >= 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedCoverKey(key)}
+                                className={`absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold inline-flex items-center gap-0.5 transition-colors ${
+                                  isCover
+                                    ? 'bg-nh-primary text-white shadow-xs'
+                                    : 'bg-black/60 text-white/90 hover:bg-black/80'
+                                }`}
+                              >
+                                <Star
+                                  className={`w-2.5 h-2.5 ${
+                                    isCover ? 'fill-amber-300 text-amber-300' : ''
+                                  }`}
+                                />
+                                <span>{isCover ? 'Portada' : 'Usar portada'}</span>
+                              </button>
+                            )}
+                          </>
                         )}
                         <button
                           type="button"
@@ -477,10 +671,17 @@ export function TimelineMemoriesModule({
                     );
                   })}
 
-                  {photoDrafts.map((draft) => (
+                  {photoDrafts.map((draft) => {
+                    const key = `draft:${draft.id}`;
+                    const isCover = !draft.isVideo && effectiveCoverKey === key;
+                    return (
                     <div
                       key={draft.id}
-                      className="relative aspect-square rounded-2xl overflow-hidden border border-nh-border-strong bg-black/5"
+                      className={`relative aspect-square rounded-2xl overflow-hidden border bg-black/5 ${
+                        isCover
+                          ? 'border-nh-primary ring-2 ring-nh-primary/40'
+                          : 'border-nh-border-strong'
+                      }`}
                     >
                       {draft.isVideo ? (
                         <>
@@ -497,11 +698,31 @@ export function TimelineMemoriesModule({
                           </span>
                         </>
                       ) : (
-                        <img
-                          src={draft.previewUrl}
-                          alt="Nueva foto"
-                          className="w-full h-full object-cover"
-                        />
+                        <>
+                          <img
+                            src={draft.previewUrl}
+                            alt="Nueva foto"
+                            className="w-full h-full object-cover"
+                          />
+                          {totalImageCount >= 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCoverKey(key)}
+                              className={`absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold inline-flex items-center gap-0.5 transition-colors ${
+                                isCover
+                                  ? 'bg-nh-primary text-white shadow-xs'
+                                  : 'bg-black/60 text-white/90 hover:bg-black/80'
+                              }`}
+                            >
+                              <Star
+                                className={`w-2.5 h-2.5 ${
+                                  isCover ? 'fill-amber-300 text-amber-300' : ''
+                                }`}
+                              />
+                              <span>{isCover ? 'Portada' : 'Usar portada'}</span>
+                            </button>
+                          )}
+                        </>
                       )}
                       <button
                         type="button"
@@ -512,7 +733,8 @@ export function TimelineMemoriesModule({
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  ))}
+                  );
+                  })}
 
                   {totalSelectedPhotosCount < 6 && (
                     <label className="cursor-pointer aspect-square rounded-2xl border-2 border-dashed border-nh-border-strong bg-nh-bg hover:bg-[#F3EAE6] flex flex-col items-center justify-center gap-1 text-nh-primary transition-colors">
@@ -569,48 +791,64 @@ export function TimelineMemoriesModule({
               className="w-full px-4 py-3 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs sm:text-sm focus:outline-none focus:border-nh-primary"
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="relative">
-                <Calendar className="w-4 h-4 text-nh-primary absolute left-3.5 top-3" />
-                <input
-                  type="date"
-                  required
-                  value={memoryDate}
-                  onChange={(e) => setMemoryDate(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
-                />
-              </div>
-
-              <div className="relative">
-                <MapPin className="w-4 h-4 text-nh-primary absolute left-3.5 top-3" />
-                <input
-                  type="text"
-                  placeholder="Lugar (ej. Coyoacán, Café...)"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
-                />
-              </div>
+            <div className="relative">
+              <Calendar className="w-4 h-4 text-nh-primary absolute left-3.5 top-3" />
+              <input
+                type="date"
+                required
+                value={memoryDate}
+                onChange={(e) => setMemoryDate(e.target.value)}
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-nh-bg border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
+              />
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SELECTABLE_TAGS.map((tag) => {
-                const active = chosenTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleChosenTag(tag)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                      active
-                        ? 'bg-nh-primary/12 text-nh-primary border-nh-primary'
-                        : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
-                    }`}
-                  >
-                    #{tag}
-                  </button>
-                );
-              })}
+            {/* Selector 3-en-1 de Ubicación: EXIF de foto + Buscador + Mini-Mapa 3D */}
+            <LocationPicker3D
+              locationName={location}
+              latitude={latitude}
+              longitude={longitude}
+              exifDetectedNotice={exifDetectedNotice}
+              onChange={({ locationName: nextName, latitude: nextLat, longitude: nextLng }) => {
+                setLocation(nextName);
+                setLatitude(nextLat);
+                setLongitude(nextLng);
+                if (nextLat === null && nextLng === null) {
+                  setExifDetectedNotice(null);
+                }
+              }}
+            />
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {SELECTABLE_TAGS.map((tag) => {
+                  const active = chosenTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleChosenTag(tag)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                        active
+                          ? 'bg-nh-primary/12 text-nh-primary border-nh-primary'
+                          : 'bg-nh-bg text-nh-muted-dark border-nh-border-strong'
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {chosenTags.includes('citas') && (
+                <div className="px-3 py-2 rounded-xl bg-nh-surface border border-nh-border-strong text-[11px] text-nh-primary font-medium flex items-center gap-1.5">
+                  <CalendarHeart className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Al guardar con <strong>#citas</strong> se agregará
+                    automáticamente al calendario de Citas con su portada, lugar
+                    y notas.
+                  </span>
+                </div>
+              )}
             </div>
 
             {formError && (
@@ -702,8 +940,20 @@ export function TimelineMemoriesModule({
         </div>
       )}
 
-      {/* Estado vacío ilustrado */}
-      {filteredMemories.length === 0 ? (
+      {/* Vista Mapa 3D Interactivo vs Álbum / Línea del Tiempo */}
+      {!compactFeedMode && memoriesView === 'map' ? (
+        <Memories3DMap
+          memories={filteredMemories}
+          focusedMemoryId={focusedMapMemoryId}
+          onSelectEdit={(mem) => {
+            startEditingMemory(mem);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenLightbox={(urls, index, memTitle) =>
+            setLightbox({ urls, index, title: memTitle })
+          }
+        />
+      ) : filteredMemories.length === 0 ? (
         <div className="rounded-[28px] bg-white p-6 border border-nh-border text-center space-y-3 shadow-2xs">
           <div className="w-12 h-12 rounded-2xl bg-nh-primary/10 text-nh-primary flex items-center justify-center mx-auto">
             <ImagePlus className="w-6 h-6" />
@@ -989,11 +1239,26 @@ export function TimelineMemoriesModule({
                 )}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-nh-muted">
-                  {item.location ? (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-nh-primary" />
-                      {item.location}
-                    </span>
+                  {item.location || (item.latitude != null && item.longitude != null) ? (
+                    item.latitude != null && item.longitude != null && !compactFeedMode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFocusedMapMemoryId(item.id);
+                          setMemoriesView('map');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-nh-surface text-nh-primary font-semibold hover:bg-nh-surface-2 transition-colors"
+                      >
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span>{item.location || 'Ver en Mapa 3D'}</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-nh-primary" />
+                        {item.location || 'Ubicación guardada'}
+                      </span>
+                    )
                   ) : (
                     <span />
                   )}
