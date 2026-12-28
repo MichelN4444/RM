@@ -44,10 +44,19 @@ export interface SavedCustomMood {
   label: string;
 }
 
+export interface SavedPlaceLabel {
+  id: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+  emoji?: string;
+}
+
 export interface ProfilePreferences {
   app_theme?: AppThemePalette;
   custom_mood?: CustomMoodState | null;
   saved_custom_moods?: SavedCustomMood[];
+  saved_places?: SavedPlaceLabel[];
   zodiac_sign: string;
   love_languages: string[];
   likes: string[];

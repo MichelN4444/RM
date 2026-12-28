@@ -34,15 +34,24 @@ import {
   reverseGeocodeAction,
   toggleMemoryFavoriteAction,
   updateMemoryAction,
+  updateSavedPlacesAction,
 } from '@/app/actions/couple-actions';
-import { extractGpsFromPhotoFile } from '@/lib/exif-gps';
+import {
+  extractGpsFromPhotoFile,
+  findMatchingSavedPlace,
+} from '@/lib/exif-gps';
 import {
   isVideoFile,
   isVideoMediaUrl,
   uploadCoupleMedia,
 } from '@/lib/media-upload';
 import { MutualCommentsSection } from './MutualCommentsSection';
-import type { EntryComment, Memory, MemoryEntryType } from '@/types/database';
+import type {
+  EntryComment,
+  Memory,
+  MemoryEntryType,
+  SavedPlaceLabel,
+} from '@/types/database';
 
 const Memories3DMap = dynamic(
   () => import('./Memories3DMap').then((mod) => mod.Memories3DMap),
@@ -73,6 +82,8 @@ interface TimelineMemoriesModuleProps {
   currentUserId: string;
   currentUserName: string;
   initialMemories: Memory[];
+  initialMySavedPlaces?: SavedPlaceLabel[];
+  partnerSavedPlaces?: SavedPlaceLabel[];
   entryComments: EntryComment[];
   onCommentAdded: (cmt: EntryComment) => void;
   onCommentDeleted: (id: string) => void;
@@ -101,6 +112,8 @@ export function TimelineMemoriesModule({
   currentUserId,
   currentUserName,
   initialMemories,
+  initialMySavedPlaces = [],
+  partnerSavedPlaces = [],
   entryComments,
   onCommentAdded,
   onCommentDeleted,
@@ -112,6 +125,54 @@ export function TimelineMemoriesModule({
   useEffect(() => {
     setMemories(initialMemories);
   }, [initialMemories]);
+
+  const [mySavedPlaces, setMySavedPlaces] =
+    useState<SavedPlaceLabel[]>(initialMySavedPlaces);
+  useEffect(() => {
+    setMySavedPlaces(initialMySavedPlaces);
+  }, [initialMySavedPlaces]);
+
+  // Combinar lugares guardados propios + de la pareja (ej. "Casa de Michel" y "Casa de Renata")
+  const allSavedPlaces = useMemo(() => {
+    const combined: SavedPlaceLabel[] = [...mySavedPlaces];
+    for (const p of partnerSavedPlaces) {
+      if (
+        !combined.some(
+          (existing) =>
+            existing.label.toLowerCase() === p.label.toLowerCase()
+        )
+      ) {
+        combined.push(p);
+      }
+    }
+    return combined;
+  }, [mySavedPlaces, partnerSavedPlaces]);
+
+  const ownSavedPlaceIds = useMemo(
+    () => new Set(mySavedPlaces.map((p) => p.id)),
+    [mySavedPlaces]
+  );
+
+  const handleSavePlaceLabel = (newPlace: SavedPlaceLabel) => {
+    const nextList = [
+      newPlace,
+      ...mySavedPlaces.filter(
+        (p) => p.label.toLowerCase() !== newPlace.label.toLowerCase()
+      ),
+    ].slice(0, 20);
+    setMySavedPlaces(nextList);
+    startTransition(async () => {
+      await updateSavedPlacesAction(nextList);
+    });
+  };
+
+  const handleDeletePlaceLabel = (placeId: string) => {
+    const nextList = mySavedPlaces.filter((p) => p.id !== placeId);
+    setMySavedPlaces(nextList);
+    startTransition(async () => {
+      await updateSavedPlacesAction(nextList);
+    });
+  };
   const [selectedTag, setSelectedTag] = useState<string>('todos');
   const [selectedYear, setSelectedYear] = useState<string>('todos');
   const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
@@ -282,13 +343,30 @@ export function TimelineMemoriesModule({
         if (gps) {
           setLatitude(gps.latitude);
           setLongitude(gps.longitude);
-          setExifDetectedNotice(
-            `Ubicación detectada automáticamente desde "${file.name}"`
+
+          // Si coincide con una etiqueta guardada (ej. "Casa de Michel"), usarla en lugar de la calle y número
+          const knownPlace = findMatchingSavedPlace(
+            gps.latitude,
+            gps.longitude,
+            allSavedPlaces
           );
-          if (!location.trim()) {
-            const rev = await reverseGeocodeAction(gps.latitude, gps.longitude);
-            if (rev.placeName) {
-              setLocation(rev.placeName);
+          if (knownPlace) {
+            setLocation(knownPlace.label);
+            setExifDetectedNotice(
+              `Foto reconocida automáticamente en "${knownPlace.label}"`
+            );
+          } else {
+            setExifDetectedNotice(
+              `Ubicación detectada automáticamente desde "${file.name}"`
+            );
+            if (!location.trim()) {
+              const rev = await reverseGeocodeAction(
+                gps.latitude,
+                gps.longitude
+              );
+              if (rev.placeName) {
+                setLocation(rev.placeName);
+              }
             }
           }
           break;
@@ -802,12 +880,16 @@ export function TimelineMemoriesModule({
               />
             </div>
 
-            {/* Selector 3-en-1 de Ubicación: EXIF de foto + Buscador + Mini-Mapa 3D */}
+            {/* Selector 3-en-1 de Ubicación: EXIF de foto + Etiquetas guardadas + Buscador + Mini-Mapa 3D */}
             <LocationPicker3D
               locationName={location}
               latitude={latitude}
               longitude={longitude}
               exifDetectedNotice={exifDetectedNotice}
+              savedPlaces={allSavedPlaces}
+              ownSavedPlaceIds={ownSavedPlaceIds}
+              onSavePlaceLabel={handleSavePlaceLabel}
+              onDeletePlaceLabel={handleDeletePlaceLabel}
               onChange={({ locationName: nextName, latitude: nextLat, longitude: nextLng }) => {
                 setLocation(nextName);
                 setLatitude(nextLat);

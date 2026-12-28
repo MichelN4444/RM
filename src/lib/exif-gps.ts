@@ -1,8 +1,57 @@
 import exifr from 'exifr';
+import type { SavedPlaceLabel } from '@/types/database';
 
 export interface PhotoGpsCoordinates {
   latitude: number;
   longitude: number;
+}
+
+/**
+ * Calcula la distancia en metros entre dos coordenadas (fórmula de Haversine).
+ */
+export function distanceMetersBetween(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Si una foto o el GPS cae cerca (por defecto <= 160m) de un lugar guardado con etiqueta
+ * (ej. "Casa de Michel"), devuelve esa etiqueta en lugar de mostrar la calle y número.
+ */
+export function findMatchingSavedPlace(
+  latitude: number,
+  longitude: number,
+  savedPlaces: SavedPlaceLabel[],
+  maxDistanceMeters = 160
+): SavedPlaceLabel | null {
+  let closest: SavedPlaceLabel | null = null;
+  let minDist = Infinity;
+
+  for (const place of savedPlaces) {
+    const dist = distanceMetersBetween(
+      latitude,
+      longitude,
+      place.latitude,
+      place.longitude
+    );
+    if (dist <= maxDistanceMeters && dist < minDist) {
+      minDist = dist;
+      closest = place;
+    }
+  }
+
+  return closest;
 }
 
 /**

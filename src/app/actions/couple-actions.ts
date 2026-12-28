@@ -23,6 +23,7 @@ import type {
   Profile,
   ProfilePreferences,
   PromptCategory,
+  SavedPlaceLabel,
 } from '@/types/database';
 
 async function resolveSiteUrl(): Promise<string> {
@@ -994,6 +995,9 @@ export async function updateProfileDossierAction(input: {
     ...(existingPrefs.saved_custom_moods !== undefined
       ? { saved_custom_moods: existingPrefs.saved_custom_moods }
       : {}),
+    ...(existingPrefs.saved_places !== undefined
+      ? { saved_places: existingPrefs.saved_places }
+      : {}),
   };
 
   const { data: updated, error } = await supabase
@@ -1072,6 +1076,53 @@ export async function updateUserAppThemeAction(
       preferences: {
         ...currentPrefs,
         app_theme: theme,
+      },
+    })
+    .eq('id', user.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/');
+  return { ok: true };
+}
+
+export async function updateSavedPlacesAction(
+  savedPlaces: SavedPlaceLabel[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: true };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { ok: false, error: 'Sesión no encontrada.' };
+
+  const { data: existingProfile } = await supabase
+    .from('profiles')
+    .select('preferences')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  const currentPrefs = (existingProfile?.preferences ||
+    {}) as Partial<ProfilePreferences>;
+
+  const cleaned = savedPlaces.slice(0, 20).map((p) => ({
+    id: p.id,
+    label: p.label.trim().slice(0, 50),
+    latitude: Number(p.latitude.toFixed(6)),
+    longitude: Number(p.longitude.toFixed(6)),
+    emoji: p.emoji || '📍',
+  }));
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      preferences: {
+        ...currentPrefs,
+        saved_places: cleaned,
       },
     })
     .eq('id', user.id);

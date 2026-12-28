@@ -11,12 +11,16 @@ import {
   Camera,
   Map as MapIcon,
   Check,
+  Tag,
+  BookmarkPlus,
 } from 'lucide-react';
 import {
   reverseGeocodeAction,
   searchPlacesAction,
   type PlaceSuggestion,
 } from '@/app/actions/couple-actions';
+import { findMatchingSavedPlace } from '@/lib/exif-gps';
+import type { SavedPlaceLabel } from '@/types/database';
 
 const OPENFREEMAP_3D_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_CENTER: [number, number] = [-99.1676, 19.4126];
@@ -30,6 +34,10 @@ interface LocationPicker3DProps {
   latitude: number | null;
   longitude: number | null;
   exifDetectedNotice: string | null;
+  savedPlaces: SavedPlaceLabel[];
+  ownSavedPlaceIds: Set<string>;
+  onSavePlaceLabel: (place: SavedPlaceLabel) => void;
+  onDeletePlaceLabel: (placeId: string) => void;
   onChange: (next: {
     locationName: string;
     latitude: number | null;
@@ -37,27 +45,60 @@ interface LocationPicker3DProps {
   }) => void;
 }
 
+function pickPlaceEmoji(label: string): string {
+  const lower = label.toLowerCase();
+  if (lower.includes('casa') || lower.includes('depa') || lower.includes('hogar')) {
+    return '🏠';
+  }
+  if (lower.includes('café') || lower.includes('cafe') || lower.includes('starbucks')) {
+    return '☕';
+  }
+  if (lower.includes('parque') || lower.includes('bosque')) return '🌳';
+  if (lower.includes('playa') || lower.includes('mar')) return '🏖️';
+  if (lower.includes('cine')) return '🎬';
+  if (lower.includes('escuela') || lower.includes('uni') || lower.includes('facultad')) {
+    return '🎓';
+  }
+  if (lower.includes('trabajo') || lower.includes('oficina')) return '💼';
+  return '📍';
+}
+
 export function LocationPicker3D({
   locationName,
   latitude,
   longitude,
   exifDetectedNotice,
+  savedPlaces,
+  ownSavedPlaceIds,
+  onSavePlaceLabel,
+  onDeletePlaceLabel,
   onChange,
 }: LocationPicker3DProps) {
   const [showMiniMap, setShowMiniMap] = useState<boolean>(
     Boolean(latitude !== null && longitude !== null)
   );
+  const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [justSavedTag, setJustSavedTag] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const searchReqIdRef = useRef(0);
-  const skipNextSearchRef = useRef(false);
+  const savedPlacesRef = useRef<SavedPlaceLabel[]>(savedPlaces);
+  const onChangeRef = useRef(onChange);
+
+  useEffect(() => {
+    savedPlacesRef.current = savedPlaces;
+  }, [savedPlaces]);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   // Abrir automáticamente el mini-mapa 3D cuando llega una coordenada (ej. detectada desde foto EXIF)
   useEffect(() => {
@@ -66,14 +107,9 @@ export function LocationPicker3D({
     }
   }, [latitude, longitude]);
 
-  // Buscador de lugares (Photon / Nominatim, 100% gratis)
+  // Buscador de direcciones/lugares separado de la etiqueta de visualización
   useEffect(() => {
-    if (skipNextSearchRef.current) {
-      skipNextSearchRef.current = false;
-      return;
-    }
-
-    const q = locationName.trim();
+    const q = searchQuery.trim();
     if (q.length < 3 || !showDropdown) {
       setSuggestions([]);
       setIsSearching(false);
@@ -93,10 +129,18 @@ export function LocationPicker3D({
       } finally {
         if (searchReqIdRef.current === reqId) setIsSearching(false);
       }
-    }, 420);
+    }, 400);
 
     return () => clearTimeout(timer);
-  }, [locationName, showDropdown]);
+  }, [searchQuery, showDropdown]);
+
+  // Resuelve nombre: primero intenta coincidir con una etiqueta guardada (ej. "Casa de Michel")
+  const resolveLabelForCoords = async (lat: number, lng: number) => {
+    const known = findMatchingSavedPlace(lat, lng, savedPlacesRef.current);
+    if (known) return known.label;
+    const rev = await reverseGeocodeAction(lat, lng);
+    return rev.placeName || 'Ubicación marcada';
+  };
 
   // Inicializar mini-mapa 3D interactivo cuando está desplegado
   useEffect(() => {
@@ -125,6 +169,20 @@ export function LocationPicker3D({
         .getPropertyValue('--nh-primary')
         .trim() || '#8C4A52';
 
+    const attachDragHandler = (m: maplibregl.Marker) => {
+      m.on('dragend', async () => {
+        const pos = m.getLngLat();
+        const fixedLat = Number(pos.lat.toFixed(6));
+        const fixedLng = Number(pos.lng.toFixed(6));
+        const resolvedName = await resolveLabelForCoords(fixedLat, fixedLng);
+        onChangeRef.current({
+          locationName: resolvedName,
+          latitude: fixedLat,
+          longitude: fixedLng,
+        });
+      });
+    };
+
     const placeOrMovePin = async (lng: number, lat: number) => {
       const fixedLat = Number(lat.toFixed(6));
       const fixedLng = Number(lng.toFixed(6));
@@ -136,18 +194,7 @@ export function LocationPicker3D({
         })
           .setLngLat([fixedLng, fixedLat])
           .addTo(map);
-
-        m.on('dragend', async () => {
-          const pos = m.getLngLat();
-          const rev = await reverseGeocodeAction(pos.lat, pos.lng);
-          skipNextSearchRef.current = true;
-          onChange({
-            locationName: rev.placeName || locationName || 'Ubicación marcada',
-            latitude: Number(pos.lat.toFixed(6)),
-            longitude: Number(pos.lng.toFixed(6)),
-          });
-        });
-
+        attachDragHandler(m);
         markerRef.current = m;
       } else {
         markerRef.current.setLngLat([fixedLng, fixedLat]);
@@ -160,10 +207,9 @@ export function LocationPicker3D({
         duration: 700,
       });
 
-      const rev = await reverseGeocodeAction(fixedLat, fixedLng);
-      skipNextSearchRef.current = true;
-      onChange({
-        locationName: rev.placeName || locationName || 'Ubicación marcada',
+      const resolvedName = await resolveLabelForCoords(fixedLat, fixedLng);
+      onChangeRef.current({
+        locationName: resolvedName,
         latitude: fixedLat,
         longitude: fixedLng,
       });
@@ -176,18 +222,7 @@ export function LocationPicker3D({
       })
         .setLngLat([longitude, latitude])
         .addTo(map);
-
-      m.on('dragend', async () => {
-        const pos = m.getLngLat();
-        const rev = await reverseGeocodeAction(pos.lat, pos.lng);
-        skipNextSearchRef.current = true;
-        onChange({
-          locationName: rev.placeName || locationName || 'Ubicación marcada',
-          latitude: Number(pos.lat.toFixed(6)),
-          longitude: Number(pos.lng.toFixed(6)),
-        });
-      });
-
+      attachDragHandler(m);
       markerRef.current = m;
     }
 
@@ -220,7 +255,7 @@ export function LocationPicker3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showMiniMap]);
 
-  // Mover el pin del mini-mapa cuando cambian las coordenadas desde buscador, GPS o foto EXIF
+  // Mover el pin del mini-mapa cuando cambian las coordenadas desde buscador, GPS, etiqueta o foto EXIF
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -240,12 +275,13 @@ export function LocationPicker3D({
 
         m.on('dragend', async () => {
           const pos = m.getLngLat();
-          const rev = await reverseGeocodeAction(pos.lat, pos.lng);
-          skipNextSearchRef.current = true;
-          onChange({
-            locationName: rev.placeName || locationName || 'Ubicación marcada',
-            latitude: Number(pos.lat.toFixed(6)),
-            longitude: Number(pos.lng.toFixed(6)),
+          const fixedLat = Number(pos.lat.toFixed(6));
+          const fixedLng = Number(pos.lng.toFixed(6));
+          const resolvedName = await resolveLabelForCoords(fixedLat, fixedLng);
+          onChangeRef.current({
+            locationName: resolvedName,
+            latitude: fixedLat,
+            longitude: fixedLng,
           });
         });
 
@@ -280,10 +316,9 @@ export function LocationPicker3D({
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
         setShowMiniMap(true);
-        const rev = await reverseGeocodeAction(lat, lng);
-        skipNextSearchRef.current = true;
+        const resolvedName = await resolveLabelForCoords(lat, lng);
         onChange({
-          locationName: rev.placeName || 'Mi ubicación actual',
+          locationName: resolvedName,
           latitude: lat,
           longitude: lng,
         });
@@ -291,7 +326,7 @@ export function LocationPicker3D({
       },
       () => {
         setGpsError(
-          'No se pudo acceder al GPS. Permite ubicación o busca el lugar arriba.'
+          'No se pudo acceder al GPS. Permite ubicación o busca la dirección abajo.'
         );
         setIsLocatingGps(false);
       },
@@ -300,34 +335,124 @@ export function LocationPicker3D({
   };
 
   const handlePickSuggestion = (sug: PlaceSuggestion) => {
-    skipNextSearchRef.current = true;
     setShowDropdown(false);
     setSuggestions([]);
+    setSearchQuery('');
     setShowMiniMap(true);
+
+    const known = findMatchingSavedPlace(
+      sug.latitude,
+      sug.longitude,
+      savedPlaces
+    );
     onChange({
-      locationName: sug.subtitle ? `${sug.label}, ${sug.subtitle.split(',')[0]}` : sug.label,
+      locationName:
+        known?.label ||
+        (sug.subtitle
+          ? `${sug.label}, ${sug.subtitle.split(',')[0]}`
+          : sug.label),
       latitude: sug.latitude,
       longitude: sug.longitude,
     });
   };
 
+  const handleSaveCurrentAsTag = () => {
+    const cleanLabel = locationName.trim();
+    if (!cleanLabel || latitude === null || longitude === null) return;
+
+    onSavePlaceLabel({
+      id: `place-${Date.now()}`,
+      label: cleanLabel,
+      latitude,
+      longitude,
+      emoji: pickPlaceEmoji(cleanLabel),
+    });
+
+    setJustSavedTag(true);
+    setTimeout(() => setJustSavedTag(false), 2200);
+  };
+
   const hasPin = latitude !== null && longitude !== null;
+  const alreadySavedExact =
+    hasPin &&
+    savedPlaces.some(
+      (p) =>
+        p.label.toLowerCase() === locationName.trim().toLowerCase() &&
+        Math.abs(p.latitude - (latitude ?? 0)) < 0.002 &&
+        Math.abs(p.longitude - (longitude ?? 0)) < 0.002
+    );
 
   return (
-    <div className="space-y-2.5 rounded-2xl bg-nh-bg/80 p-3.5 border border-nh-border-strong">
+    <div className="space-y-3 rounded-2xl bg-nh-bg/80 p-3.5 border border-nh-border-strong">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-nh-ink inline-flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-nh-primary" />
-          <span>Ubicación para el Mapa 3D</span>
+          <span>Ubicación y etiqueta para el Mapa 3D</span>
         </span>
 
         {hasPin && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
             <Check className="w-3 h-3" />
-            Pin listo
+            Pin fijado
           </span>
         )}
       </div>
+
+      {/* Etiquetas de lugares guardados (ej. "Casa de Michel", "Casa de Renata") en 1 toque */}
+      {savedPlaces.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-nh-muted block">
+            Lugares guardados con etiqueta
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {savedPlaces.map((place) => {
+              const isSelected =
+                hasPin &&
+                locationName.trim().toLowerCase() ===
+                  place.label.toLowerCase();
+              const canDelete = ownSavedPlaceIds.has(place.id);
+              return (
+                <div
+                  key={place.id}
+                  className={`inline-flex items-center rounded-full border text-[11px] font-semibold transition-all overflow-hidden ${
+                    isSelected
+                      ? 'bg-nh-primary text-white border-nh-primary shadow-2xs'
+                      : 'bg-white text-nh-ink border-nh-border-strong hover:border-nh-primary/45'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMiniMap(true);
+                      onChange({
+                        locationName: place.label,
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 pl-2.5 pr-2 py-1"
+                  >
+                    <span>{place.emoji || '📍'}</span>
+                    <span>{place.label}</span>
+                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePlaceLabel(place.id)}
+                      aria-label={`Quitar etiqueta ${place.label}`}
+                      className={`pr-2 pl-0.5 py-1 opacity-70 hover:opacity-100 ${
+                        isSelected ? 'text-white' : 'text-nh-muted'
+                      }`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Aviso si la ubicación se extrajo automáticamente de los metadatos GPS de la foto */}
       {exifDetectedNotice && (
@@ -337,23 +462,66 @@ export function LocationPicker3D({
         </div>
       )}
 
-      {/* Forma 2: Buscador inteligente de lugares */}
+      {/* Campo 1: Etiqueta / Nombre personalizado que se mostrará (NO altera las coordenadas) */}
+      <div className="space-y-1">
+        <label className="text-[11px] font-medium text-nh-muted-dark block">
+          Nombre o etiqueta para mostrar (puedes cambiar la calle por ej. “Casa
+          de Michel”)
+        </label>
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <Tag className="w-3.5 h-3.5 text-nh-primary absolute left-3 top-3" />
+            <input
+              type="text"
+              placeholder="Ej. Casa de Michel, Casa de Renata, Nuestro café..."
+              value={locationName}
+              onChange={(e) =>
+                onChange({
+                  locationName: e.target.value,
+                  latitude,
+                  longitude,
+                })
+              }
+              className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-white border border-nh-border-strong text-xs font-medium text-nh-ink focus:outline-none focus:border-nh-primary"
+            />
+          </div>
+
+          {hasPin && locationName.trim() && !alreadySavedExact && (
+            <button
+              type="button"
+              onClick={handleSaveCurrentAsTag}
+              title="Guardar este punto y etiqueta para reutilizarlo siempre"
+              className="px-3 py-2.5 rounded-2xl bg-nh-primary text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 shadow-2xs hover:bg-nh-primary-hover transition-colors"
+            >
+              {justSavedTag ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Guardada</span>
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Guardar etiqueta</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Campo 2: Buscador de dirección/lugar en OpenStreetMap para ubicar el pin */}
       <div className="relative">
-        <Search className="w-3.5 h-3.5 text-nh-primary absolute left-3.5 top-3" />
+        <Search className="w-3.5 h-3.5 text-nh-muted absolute left-3.5 top-3" />
         <input
           type="text"
-          placeholder="Buscar café, parque, ciudad o escribir lugar..."
-          value={locationName}
+          placeholder="Buscar calle, parque o café en el mapa..."
+          value={searchQuery}
           onFocus={() => setShowDropdown(true)}
           onChange={(e) => {
             setShowDropdown(true);
-            onChange({
-              locationName: e.target.value,
-              latitude,
-              longitude,
-            });
+            setSearchQuery(e.target.value);
           }}
-          className="w-full pl-9 pr-9 py-2.5 rounded-2xl bg-white border border-nh-border-strong text-xs focus:outline-none focus:border-nh-primary"
+          className="w-full pl-9 pr-9 py-2.5 rounded-2xl bg-white/85 border border-nh-border text-xs focus:outline-none focus:border-nh-primary"
         />
         {isSearching && (
           <Loader2 className="w-3.5 h-3.5 text-nh-primary animate-spin absolute right-3 top-3" />
@@ -386,7 +554,7 @@ export function LocationPicker3D({
         )}
       </div>
 
-      {/* Forma 3: Botones Mi ubicación actual + Elegir en Mapa 3D */}
+      {/* Botones: Mi ubicación actual + Mini-Mapa 3D */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"

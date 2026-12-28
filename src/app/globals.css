@@ -101,40 +101,57 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Estilos de pines fotográficos flotantes en el Mapa 3D (MapLibre GL) */
+/* Estilos de pines fotográficos flotantes en el Mapa 3D (MapLibre GL)
+ * IMPORTANTE: Nunca aplicar transform/transition en .nh-map-pin (raíz del Marker),
+ * porque MapLibre usa inline transform para fijar el pin al [lng, lat] exacto.
+ */
 .nh-map-pin {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  width: 52px;
+  height: 60px;
   cursor: pointer;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: bottom center;
+  will-change: transform;
 }
 
-.nh-map-pin:hover,
 .nh-map-pin.is-active {
-  transform: scale(1.16) translateY(-4px);
   z-index: 25 !important;
 }
 
-.nh-map-pin-frame {
+.nh-map-pin-inner {
+  position: relative;
   width: 52px;
-  height: 52px;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transform-origin: bottom center;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nh-map-pin:hover .nh-map-pin-inner,
+.nh-map-pin.is-active .nh-map-pin-inner {
+  transform: scale(1.14);
+}
+
+.nh-map-pin-frame {
+  width: 50px;
+  height: 50px;
   border-radius: 9999px;
   border: 3px solid #ffffff;
   background: var(--nh-primary);
-  box-shadow: 0 12px 24px -6px rgba(20, 14, 14, 0.45),
+  box-shadow: 0 10px 22px -6px rgba(20, 14, 14, 0.45),
     0 0 0 2px rgba(var(--nh-glow-rgb), 0.35);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .nh-map-pin.is-active .nh-map-pin-frame {
   border-color: #ffffff;
-  box-shadow: 0 16px 32px -6px rgba(var(--nh-glow-rgb), 0.65),
+  box-shadow: 0 14px 28px -6px rgba(var(--nh-glow-rgb), 0.65),
     0 0 0 4px var(--nh-primary);
 }
 
@@ -144,16 +161,21 @@ body {
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
   border-top: 10px solid #ffffff;
-  margin-top: -2px;
-  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.25));
+  margin-top: -1px;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.25));
+  flex-shrink: 0;
 }
 
+/* Etiqueta fuera del flujo para que el borde inferior (0px) sea exactamente la punta del pin */
 .nh-map-pin-label {
-  margin-top: 4px;
-  max-width: 120px;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 132px;
   padding: 2px 8px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   color: var(--nh-ink);
   font-size: 10px;
   font-weight: 700;
@@ -162,6 +184,7 @@ body {
   text-overflow: ellipsis;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
   border: 1px solid rgba(0, 0, 0, 0.06);
+  pointer-events: none;
 }
 
 .maplibregl-ctrl-group {

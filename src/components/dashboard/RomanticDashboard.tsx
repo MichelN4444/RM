@@ -653,6 +653,12 @@ export function RomanticDashboard({
                 currentUserId={context.currentUser.id}
                 currentUserName={myName}
                 initialMemories={context.memories}
+                initialMySavedPlaces={
+                  context.currentUser.preferences?.saved_places || []
+                }
+                partnerSavedPlaces={
+                  context.partnerUser?.preferences?.saved_places || []
+                }
                 entryComments={entryComments}
                 onCommentAdded={handleCommentAdded}
                 onCommentDeleted={handleCommentDeleted}
@@ -716,6 +722,12 @@ export function RomanticDashboard({
                 currentUserId={context.currentUser.id}
                 currentUserName={myName}
                 initialMemories={context.memories}
+                initialMySavedPlaces={
+                  context.currentUser.preferences?.saved_places || []
+                }
+                partnerSavedPlaces={
+                  context.partnerUser?.preferences?.saved_places || []
+                }
                 entryComments={entryComments}
                 onCommentAdded={handleCommentAdded}
                 onCommentDeleted={handleCommentDeleted}

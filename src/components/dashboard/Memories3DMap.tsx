@@ -221,6 +221,9 @@ export function Memories3DMap({
       pinEl.setAttribute('role', 'button');
       pinEl.setAttribute('aria-label', mem.title);
 
+      const innerEl = document.createElement('div');
+      innerEl.className = 'nh-map-pin-inner';
+
       const frameEl = document.createElement('div');
       frameEl.className = 'nh-map-pin-frame';
 
@@ -257,9 +260,10 @@ export function Memories3DMap({
       labelEl.className = 'nh-map-pin-label';
       labelEl.textContent = mem.location || mem.title;
 
-      pinEl.appendChild(frameEl);
-      pinEl.appendChild(tailEl);
-      pinEl.appendChild(labelEl);
+      innerEl.appendChild(frameEl);
+      innerEl.appendChild(tailEl);
+      innerEl.appendChild(labelEl);
+      pinEl.appendChild(innerEl);
 
       pinEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -270,6 +274,8 @@ export function Memories3DMap({
       const marker = new maplibregl.Marker({
         element: pinEl,
         anchor: 'bottom',
+        pitchAlignment: 'viewport',
+        rotationAlignment: 'viewport',
       })
         .setLngLat([mem.longitude, mem.latitude])
         .addTo(map);
